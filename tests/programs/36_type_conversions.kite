@@ -1,0 +1,9 @@
+# Converting between types.
+print(str(123) + "!")
+print(int("7") + int("8"))
+print(float(3), float("1.5") + 0.5)
+print(int(10 / 3))
+print(str(True), str(None), str([1, "a"]))
+print(int("  -42  "))
+print(abs(int("-17")))
+print(bool([1]), bool([]), bool(None), bool(0.0), bool("0"))

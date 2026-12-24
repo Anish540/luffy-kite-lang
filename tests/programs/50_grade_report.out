@@ -1,0 +1,9 @@
+Report
+------------------------
+Ada       91.67  A
+Linus     77.67  C
+Grace     98.33  A
+------------------------
+top student: Grace (98.33)
+class average: 89.22
+scores >= 90: [92, 95, 100, 96, 99]

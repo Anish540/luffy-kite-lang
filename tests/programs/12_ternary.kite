@@ -1,0 +1,8 @@
+# Conditional expressions: value_if_true if condition else value_if_false.
+n = 7
+print("even" if n % 2 == 0 else "odd")
+age = 20
+label = "adult" if age >= 18 else "minor"
+print(label)
+print(1 if True else 2, 1 if False else 2)
+print("a" if "" else "b")

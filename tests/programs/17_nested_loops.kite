@@ -1,0 +1,11 @@
+# Nested loops: a times table and a star triangle.
+for row in range(1, 5):
+    parts = []
+    for col in range(1, 5):
+        parts.append(str(row * col))
+    print("  ".join(parts))
+
+stars = ""
+for i in range(4):
+    stars += "*"
+    print(stars)

@@ -1,0 +1,13 @@
+# Looping over the characters of a string.
+text = "Kite flies at 120 km/h"
+vowels = 0
+digits = 0
+spaces = 0
+for ch in text:
+    if ch in "aeiouAEIOU":
+        vowels += 1
+    elif ch in "0123456789":
+        digits += 1
+    elif ch == " ":
+        spaces += 1
+print(vowels, digits, spaces)

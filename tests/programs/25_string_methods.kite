@@ -1,0 +1,13 @@
+# Common string methods.
+text = "  Hello, Kite World  "
+clean = text.strip()
+print(clean)
+print(clean.upper())
+print(clean.lower())
+print("abc".startswith("ab"), "abc".endswith("bc"))
+print("kite".replace("k", "b"))
+print("a,b,c".split(","))
+print("-".join(["x", "y", "z"]))
+print(clean.split())
+print(len(clean))
+print("banana".replace("a", "o"))

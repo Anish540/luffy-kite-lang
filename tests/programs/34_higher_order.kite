@@ -1,0 +1,24 @@
+# Functions are values: pass them to other functions and store them in lists.
+def double(n):
+    return n * 2
+
+def square(n):
+    return n * n
+
+def apply(func, value):
+    return func(value)
+
+def apply_twice(func, value):
+    return func(func(value))
+
+def map_list(func, values):
+    result = []
+    for value in values:
+        result.append(func(value))
+    return result
+
+print(apply(double, 7))
+print(apply(square, 5))
+print(apply_twice(double, 3))
+print(map_list(square, [1, 2, 3, 4]))
+print(map_list(double, map_list(double, [1, 2])))

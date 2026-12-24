@@ -1,0 +1,9 @@
+# Floor division and remainder follow Python's sign rules.
+print(7 // 2)
+print(-7 // 2)
+print(7 % 2)
+print(-7 % 2)
+print(7 % -2)
+print(7.5 // 2)
+print(7.5 % 2)
+print(5 / 2)

@@ -1,0 +1,12 @@
+# f-strings: interpolation and format specs (align, width, precision, type).
+name = "Kite"
+version = 2
+price = 12.5
+print(f"{name} version {version}")
+print(f"{name} has {len(name)} letters")
+print(f"price: {price:.2f}")
+print(f"[{42:5d}]")
+print(f"[{'hi':>5}]")
+print(f"[{'hi':<5}]")
+print(f"[{'hi':^6}]")
+print(f"[{'abcdef':.3}]")

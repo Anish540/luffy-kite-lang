@@ -1,0 +1,14 @@
+# Concatenation, repetition, equality and shared references.
+a = [1, 2]
+b = [3, 4]
+print(a + b)
+print(a * 3)
+print([0] * 4)
+print(len(a * 2))
+print(a == [1, 2], a == [2, 1], a != [1, 2, 3])
+alias = a
+alias.append(99)
+print(a)
+c = a * 1
+c.append(5)
+print(a, c)

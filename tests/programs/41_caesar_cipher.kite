@@ -1,0 +1,19 @@
+# Caesar cipher built from a lookup string.
+alphabet = "abcdefghijklmnopqrstuvwxyz"
+
+def shift_char(ch, amount):
+    for i in range(len(alphabet)):
+        if alphabet[i] == ch:
+            return alphabet[(i + amount) % 26]
+    return ch
+
+def encode(text, amount):
+    result = ""
+    for ch in text:
+        result += shift_char(ch, amount)
+    return result
+
+secret = encode("attack at dawn", 3)
+print(secret)
+print(encode(secret, -3))
+print(encode("hello, world!", 13))

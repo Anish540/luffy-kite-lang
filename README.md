@@ -1,0 +1,187 @@
+# Kite (working name)
+
+A small Python-like language for building and training LLMs on low-spec PCs.
+Work in progress: the compiler and runtime are written in Rust, tensors come from
+[Burn](https://burn.dev) (pinned to `0.22.1`), and `kite run` uses a tree-walking
+interpreter. An LLVM release compiler is planned after 1.0.
+
+## Status
+
+| Phase | Scope | State |
+| --- | --- | --- |
+| 1 | Tiny character-level GPT prototype in plain Burn (train + generate, CUDA backend) | Done |
+| 2 | Lexer, parser, interpreter, clear error messages, `kite run FILE`, 50 example programs | Done |
+| 3+ | See the project plan: LLM language features, training integration, packaging | Not started |
+
+## Quick start
+
+Requirements: a recent Rust toolchain (edition 2024; developed on Rust 1.100.1).
+The default build enables Burn's `cuda` and `flex` features, so CUDA with
+`libdevice` is needed for training on a GPU; running Kite programs does not need a GPU.
+
+```sh
+cargo build --release
+
+# Run a Kite program
+./target/release/kite run tests/programs/15_fizzbuzz.kite
+
+# Train the phase 1 prototype language model (defaults shown by --help)
+./target/release/kite train --steps 3000 --batch 32 --block 128 --dim 128 \
+    --heads 4 --layers 4 --lr 0.001 --seed 1337 --sample 400 \
+    --data data/tinyshakespeare.txt --device auto
+```
+
+`--device` accepts `auto`, `cuda` or `flex`. `data/tinyshakespeare.txt` is not
+committed; pass `--data PATH` to use any plain-text corpus.
+
+## Running a program
+
+```text
+kite run FILE
+```
+
+Program output goes to stdout. On an error the output already printed is kept on
+stdout, the rendered error goes to stderr, and the exit code is 1:
+
+```text
+runtime error: division by zero (line 2, column 7)
+  |
+2 | print(1 / 0)
+  |       ^^^^^
+```
+
+Lex, syntax and runtime errors all use this format: a header with the message and
+source position, the offending line, and a caret underlining the span.
+
+## The language
+
+Kite looks like a small subset of Python: indentation-based blocks (4 spaces per
+level), `#` comments, and dynamic types.
+
+```python
+def greet(name, punctuation="!"):
+    return f"Hello, {name}{punctuation}"
+
+def fib(n):
+    if n < 2:
+        return n
+    return fib(n - 1) + fib(n - 2)
+
+names = ["Ada", "Linus", "Grace"]
+for name in names:
+    print(greet(name))
+
+evens = [n for n in range(10) if n % 2 == 0]
+print(evens, fib(10))
+```
+
+Output:
+
+```text
+Hello, Ada!
+Hello, Linus!
+Hello, Grace!
+[0, 2, 4, 6, 8] 55
+```
+
+### Supported
+
+- **Values**: `None`, `bool`, 64-bit `int`, `float`, `str`, `list`, function values.
+- **Truthiness**: `None`, `False`, `0`, `0.0`, `""` and `[]` are false; everything
+  else is true.
+- **Operators**: `+ - * / // % **` (Python floor-division and remainder rules),
+  `== != < <= > >=` including short-circuiting chains such as `0 < x < 10`,
+  `and` / `or` returning one of their operands, `not`, `in` / `not in`, and the
+  conditional expression `a if cond else b`. `+` also concatenates strings and
+  lists, `*` repeats strings and lists.
+- **Strings**: `'...'` and `"..."` with `\n \t \r \0 \\ \' \"` escapes (unknown escapes stay verbatim), indexing and
+  slicing (no step), f-strings with format specs
+  `[[align]<width>[.precision][type]]` where align is `<`, `>`, `^` and type is
+  `s`, `d` or `f` (for example `f"{price:.2f}"`).
+- **Built-in functions**: `print`, `len`, `range` (1–3 integer arguments, eager list),
+  `str`, `int`, `float`, `bool`, `abs`, `min`, `max`, `sum`.
+- **List methods**: `append`, `pop()` / `pop(index)`.
+- **String methods**: `upper`, `lower`, `strip`, `split` (optional separator),
+  `join`, `replace`, `startswith`, `endswith`.
+- **Statements**: assignment and augmented assignment (`+= -= *= /= //= %= **=`),
+  `if` / `elif` / `else`, `while`, `for ... in ...`, `break`, `continue`, `pass`,
+  `def` / `return`.
+- **Functions**: positional and keyword arguments, default values, closures, nested
+  `def`, recursion, functions as values (passing and storing them works; builtins
+  can only be called, not stored).
+- **Lists**: literals, indexing and assignment (including nested lists), slicing
+  with clamped bounds, concatenation, repetition, equality, and list
+  comprehensions with an optional `if`.
+
+### Deliberate limits and differences from Python
+
+- Default argument values are evaluated **once, when `def` runs**.
+- Recursion is limited to 100 nested calls; `range()` builds a real list and is
+  capped at 10,000,000 items; repeating a string or list is capped at 100,000,000
+  items.
+- There are no block scopes: loops and `if` share the surrounding function/global
+  scope, while list comprehensions get their own child scope. Assignments inside a
+  function are local unless they mutate a value from outside (for example a list).
+- Lists have reference semantics (`alias = a; alias.append(1)` also changes `a`);
+  `a[:]`, slices, `a + b` and `a * n` make new lists. Strings are immutable.
+- Built-in functions are not first-class values: `print` cannot be passed around
+  or assigned; call it directly.
+- Numeric overflow in integer arithmetic is a runtime error.
+
+### Not supported yet
+
+Classes/objects, dicts, tuples, sets, lambdas, exceptions, imports/modules,
+decorators, `global`/`nonlocal`, `while`/`for ... else`, slice steps (`a[::2]`),
+string methods such as `find`/`index`/`format`, `chr`/`ord`, and any
+tensor/LLM-specific language features (those arrive in later phases).
+
+## Repository layout
+
+```text
+src/
+  main.rs            CLI: `kite run FILE` and `kite train [OPTIONS]`
+  lib.rs             library crate root
+  rng.rs             small seeded PRNG used by the phase 1 model
+  data.rs            character dataset and batching
+  model.rs           tiny GPT configuration and forward pass (all Burn calls)
+  train.rs           training loop and sampling helpers
+  lang/
+    lexer.rs         tokens, indentation tracking, f-strings
+    ast.rs           abstract syntax tree
+    parser.rs        recursive-descent / precedence-climbing parser
+    value.rs         runtime values, formatting, equality
+    env.rs           lexically scoped environments
+    interp.rs        tree-walking interpreter, builtins, methods, `run()`
+    error.rs         spans, error kinds, source-snippet rendering
+tests/
+  char_lm.rs         phase 1 model tests
+  cli.rs             CLI tests for `kite run`, errors and help
+  programs.rs        phase 2 acceptance harness for the 50 example programs
+  programs/          50 `NN_name.kite` programs plus matching `.out` files
+```
+
+## Tests
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+- `cargo test` runs 91 unit tests (lexer, parser, values, environments,
+  interpreter, errors, RNG, data), 2 model tests, 8 CLI tests and 51
+  program-suite tests (the 50 example programs plus a check that every file in
+  `tests/programs/` is listed and has an `.out` file).
+- The 50 programs in `tests/programs/` double as examples: each `.kite` file has
+  an expected `.out` file, and `tests/programs.rs` asserts the interpreter prints
+  exactly that. Run one by hand with
+  `cargo run -- run tests/programs/41_caesar_cipher.kite`.
+- Tests intentionally use only the std library and the pinned Burn version; no
+  Python or PyTorch is needed to run them.
+
+## Notes
+
+- Burn is pinned in `Cargo.toml` (`burn = { version = "0.22.1", features = ["cuda", "flex"] }`)
+  and `Cargo.lock` pins `llvm-sys` to `231.0.5`; avoid bumping these casually.
+- `kite build` / AOT compilation, LLM-specific APIs and packaging are later phases
+  of the plan; today the entry points are `kite run` and `kite train`.

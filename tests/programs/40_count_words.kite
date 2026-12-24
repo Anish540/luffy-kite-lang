@@ -1,0 +1,22 @@
+# Count word occurrences using a list of [word, count] pairs.
+sentence = "the quick brown elephant jumps over the lazy dog the end"
+words = sentence.split()
+print(len(words))
+longest = words[0]
+for word in words:
+    if len(word) > len(longest):
+        longest = word
+print("longest:", longest)
+counted = []
+for word in words:
+    found = False
+    for entry in counted:
+        if entry[0] == word:
+            entry[1] += 1
+            found = True
+            break
+    if not found:
+        counted.append([word, 1])
+for entry in counted:
+    print(entry[0], entry[1])
+print("the appears", counted[0][1], "times")

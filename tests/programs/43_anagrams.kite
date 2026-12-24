@@ -1,0 +1,19 @@
+# Anagrams: sort the letters of both words and compare.
+def sort_letters(word):
+    letters = [ch for ch in word.lower() if ch != " "]
+    n = len(letters)
+    for i in range(n):
+        for j in range(n - 1 - i):
+            if letters[j] > letters[j + 1]:
+                temp = letters[j]
+                letters[j] = letters[j + 1]
+                letters[j + 1] = temp
+    return "".join(letters)
+
+def are_anagrams(first, second):
+    return sort_letters(first) == sort_letters(second)
+
+print(sort_letters("kite"))
+print(are_anagrams("listen", "silent"))
+print(are_anagrams("Dormitory", "Dirty room"))
+print(are_anagrams("hello", "world"))

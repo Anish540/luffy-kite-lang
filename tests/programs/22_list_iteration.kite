@@ -1,0 +1,19 @@
+# Walking a list with a loop.
+values = [4, 9, 2, 7, 5, 1]
+total = 0
+largest = values[0]
+smallest = values[0]
+for v in values:
+    total += v
+    if v > largest:
+        largest = v
+    if v < smallest:
+        smallest = v
+print("total", total)
+print("largest", largest)
+print("smallest", smallest)
+reversed_list = []
+for i in range(len(values) - 1, -1, -1):
+    reversed_list.append(values[i])
+print(reversed_list)
+print(sum(values), min(values), max(values))

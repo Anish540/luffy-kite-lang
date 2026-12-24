@@ -1,0 +1,36 @@
+# 2x2 matrix multiplication with a helper to build and print matrices.
+def make_matrix(rows, cols):
+    matrix = []
+    for r in range(rows):
+        row = []
+        for c in range(cols):
+            row.append(0)
+        matrix.append(row)
+    return matrix
+
+def print_matrix(matrix):
+    for row in matrix:
+        parts = []
+        for value in row:
+            parts.append(str(value))
+        print(" ".join(parts))
+
+def multiply(a, b):
+    size = len(a)
+    result = make_matrix(size, len(b[0]))
+    for i in range(size):
+        for j in range(len(b[0])):
+            total = 0
+            for k in range(len(b)):
+                total += a[i][k] * b[k][j]
+            result[i][j] = total
+    return result
+
+a = [[1, 2], [3, 4]]
+b = [[5, 6], [7, 8]]
+print_matrix(a)
+print("times")
+print_matrix(b)
+print("equals")
+product = multiply(a, b)
+print_matrix(product)
