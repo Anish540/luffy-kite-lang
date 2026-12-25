@@ -10,8 +10,43 @@ interpreter. An LLVM release compiler is planned after 1.0.
 | Phase | Scope | State |
 | --- | --- | --- |
 | 1 | Tiny character-level GPT prototype in plain Burn (train + generate, CUDA backend) | Done |
-| 2 | Lexer, parser, interpreter, clear error messages, `luffy run FILE`, 50 example programs | Done |
+| 2 | Lexer, parser, interpreter, clear error messages with a `fix:` line, `luffy run FILE`, 50 example programs, first five tutorial lessons in `examples/`, end-to-end test in `tests/tutorial_e2e.rs` | Done |
 | 3+ | See the project plan: LLM language features, training integration, packaging | Not started |
+
+## What you can do today
+
+This is a small Python-like language. You can:
+
+- **Run a program from a file.**
+  `cargo run -- run examples/01_hello.luffy`
+
+- **Run one of the five tutorial lessons.**
+  Start with `examples/01_hello.luffy` and go up to `examples/05_functions.luffy`.
+  Each lesson has a matching `.out` file that shows the output it should print.
+
+- **Check that the language still works after you change it.**
+  `cargo test` runs 94 unit tests, 2 model tests, 8 CLI tests, 51 program tests,
+  10 error tests and 3 tutorial end-to-end tests.
+
+- **Run your own script.**
+  Make a file like `myscript.luffy`, then run `cargo run -- run myscript.luffy`.
+
+What the language can do now:
+- Variables, numbers (`int` and `float`), strings, lists, and function values.
+- `print`, `len`, `range`, `str`, `int`, `float`, `bool`, `abs`, `min`, `max`, `sum`.
+- Arithmetic, comparisons, `and` / `or` / `not`, `in` / `not in`, and `a if cond else b`.
+- Strings with `'...'` and `"..."`, f-strings, indexing and slicing.
+- Lists with `append`, `pop()` and `pop(index)`.
+- `if` / `elif` / `else`, `while`, `for ... in ...`, `break`, `continue`, `pass`.
+- `def` with positional, keyword and default arguments, nested functions, recursion,
+  and functions as values (though built-in functions can only be called, not stored).
+- List comprehensions with an optional `if`.
+
+What the language does **not** do yet:
+- No type checker and no tensor types (Phase 3).
+- Built-in functions are not first-class values.
+- Integer overflow is a runtime error, not automatic wrapping.
+- Default argument values are evaluated once, when the `def` runs.
 
 ## Quick start
 
