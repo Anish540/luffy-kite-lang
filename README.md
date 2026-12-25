@@ -157,6 +157,7 @@ tests/
   char_lm.rs         phase 1 model tests
   cli.rs             CLI tests for `luffy run`, errors and help
   programs.rs        phase 2 acceptance harness for the 50 example programs
+  ten_errors.rs      golden tests for the ten most common mistakes
   programs/          50 `NN_name.luffy` programs plus matching `.out` files
 ```
 
@@ -168,10 +169,10 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-- `cargo test` runs 91 unit tests (lexer, parser, values, environments,
-  interpreter, errors, RNG, data), 2 model tests, 8 CLI tests and 51
+- `cargo test` runs 94 unit tests (lexer, parser, values, environments,
+  interpreter, errors, RNG, data), 2 model tests, 8 CLI tests, 51
   program-suite tests (the 50 example programs plus a check that every file in
-  `tests/programs/` is listed and has an `.out` file).
+  `tests/programs/` is listed and has an `.out` file) and 10 error tests.
 - The 50 programs in `tests/programs/` double as examples: each `.luffy` file has
   an expected `.out` file, and `tests/programs.rs` asserts the interpreter prints
   exactly that. Run one by hand with

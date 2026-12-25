@@ -32,6 +32,8 @@ rename from the earlier working name, approved by the human.
 **Choice:** Keep the existing prototype and interpreter. The prototype trains
 a character-level GPT in Burn (`src/model.rs`, `src/train.rs`, `src/data.rs`)
 and `luffy train` trains and samples it. `luffy run` runs `.luffy` programs.
-**Gap:** No checkpoint save/reload exists yet, so the Phase 1 exit test is not
-fully met. Phase 2 error messages have no suggested one-line fix yet, and the
-tutorial lessons and tester sessions do not exist.
+**Status:** Checkpoint save/reload is implemented in `luffy train` with
+`--checkpoint-dir`, `--save-every` and `--resume`, and a reload test confirms the
+same seed gives the same sample. Phase 2 error messages now end with a one-line
+`fix:` line; `tests/ten_errors.rs` checks the ten most common mistakes.
+**Gap:** The tutorial lessons and tester sessions do not exist yet.
