@@ -38,3 +38,35 @@ same seed gives the same sample. Phase 2 error messages now end with a one-line
 `fix:` line; `tests/ten_errors.rs` checks the ten most common mistakes.
 The first five tutorial lessons are in `examples/` and run end to end with
 `tests/tutorial_e2e.rs`. Tester sessions do not exist yet.
+
+## 2026-12-26 — Checkpoint format and version
+
+**Choice:** Burn `0.22.1` burnpack format (`model.bpk` via
+`ModuleRecord::save`/`load` + `try_load_record`, and `optimizer.bpk` via
+`ModuleOptimizer::save`/`load`) stored under `checkpoints/` (gitignored).
+**Reason:** Uses the pinned Burn `0.22.1` recorder API directly without extra
+dependencies or format conversion.
+
+## 2026-12-26 — Ten most common mistakes (Phase 2)
+
+**Choice:** Standardize three-part errors (plain-English message, `file:line:col`
+with source caret, and one-line `fix:` hint) for the ten most common mistakes
+(detailed in `docs/ERRORS_TEN.md` and tested in `tests/ten_errors.rs`):
+1. Undefined name
+2. Missing colon at the end of `if` / `while` / `for` / `def`
+3. Wrong indentation (blocks)
+4. Unmatched parentheses, brackets, or braces
+5. Bad character in source
+6. Type error in a binary operator
+7. Calling a non-function or non-callable value
+8. Wrong number of arguments
+9. Index or slice out of range
+10. Division by zero and arithmetic limits
+
+## 2026-12-26 — Keyword count (17 keywords)
+
+**Choice:** Keep the current 17 keywords in `src/lang/lexer.rs`: `and`, `or`,
+`not`, `if`, `elif`, `else`, `while`, `for`, `in`, `def`, `return`, `break`,
+`continue`, `pass`, `True`, `False`, `None`.
+**Reason:** 17 is under the 20-keyword target in `docs/MASTER_PROMPT.md` section
+3, so no keywords need to be removed or renamed.

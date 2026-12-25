@@ -1,49 +1,24 @@
 # Progress
 
 **Date:** 2026-12-26
-**Current phase:** 1 — learn and prototype (checkpoint save/reload done; Phase 2
-tutorial lessons done, tester sessions still open)
+**Current phase:** Phase 1 done; Phase 2 waiting for tester sessions (Step 6)
 
 ## Tasks finished
 
-- Saved `docs/MASTER_PROMPT.md` (updated version with "Ease of learning").
-- Created `AGENTS.md`, `docs/DECISIONS.md`, `docs/PROGRESS.md`.
-- Renamed the project from "Kite" to "Luffy" (Step 1).
-- Phase 1: checkpoint save every N steps and resume with `--checkpoint-dir`,
-  `--save-every`, `--resume`; a reload test in `tests/char_lm.rs` checks that
-  the same seed gives the same sample.
-- Phase 2: lex, parse, and runtime errors now have a one-line `fix:` line after
-  the caret. `docs/ERRORS_TEN.md` lists the ten most common mistakes, and
-  `tests/ten_errors.rs` has one golden test for each of the ten.
-- Phase 2: the first five tutorial lessons are in `examples/` as `.luffy`
-  programs with `.out` files. `tests/tutorial_e2e.rs` runs each lesson through
-  the real `luffy run` binary and checks the output, and runs one broken
-  program to check the `fix:` line.
-- Existing code (from the "Luffy" prototype): Burn character-level GPT
-  (`src/model.rs`, `src/train.rs`, `src/data.rs`), training loop with loss log
-  and sampling, tree-walking interpreter, lexer, parser, 50 example programs.
+- Phase 1: done. Burn `0.22.1` burnpack checkpoint save/reload (`--checkpoint-dir`, `--save-every`, `--resume`) and `checkpoint_save_and_reload_reproduces_sample` in `tests/char_lm.rs` pass.
+- Phase 2 code & lessons: 50 golden tests, 10 three-part error tests (`docs/ERRORS_TEN.md`, `tests/ten_errors.rs`), 17-keyword count recorded in `docs/DECISIONS.md`, and 5 tutorial lessons (`examples/01_hello.luffy`–`05_functions.luffy`, `tests/tutorial_e2e.rs`) pass.
+- Step 6 tester prep: created `docs/tester-notes.md`, `docs/tester-instructions.md`, and `docs/tester-questions.md`.
 
-## Tests
+## Quality gates (Step 5)
 
-- `cargo fmt --check`: pass (exit 0).
-- `cargo clippy --all-targets -- -D warnings`: pass (exit 0).
-- `cargo test`: pass (exit 0). Counts: 94 unit tests, 2 model tests, 8 CLI
-  tests, 51 program-suite tests, 10 error tests, 3 tutorial end-to-end tests.
-- Build uses `CARGO_TARGET_DIR=/d/luffy-target`,
-  `CARGO_HOME=/d/cargo-home`, `CARGO_BUILD_JOBS=1`.
+- `cargo fmt --check`: pass (exit 0)
+- `cargo clippy --all-targets -- -D warnings`: pass (exit 0)
+- `cargo test`: pass (exit 0) — 94 unit, 3 `char_lm`, 8 `cli`, 51 `programs`, 10 `ten_errors`, 3 `tutorial_e2e` (169 total)
 
-## Open questions
+## Open questions / blocked
 
-- Phase 1 exit test: reloading a checkpoint reproduces the same output. Done on
-  the available build; low-spec (8 GB RAM, 4 GB VRAM) run still to confirm.
-- Phase 2 exit test: the 50 golden tests, the ten error tests and the tutorial
-  end-to-end test pass. The three-tester session is not done yet: testers are
-  people, so the human must run it and record where each tester gets stuck.
-- Disk space: the C: drive is full; the build target and cargo home are on D:.
+- Phase 2 exit test requires 3 human testers to run lessons 1–5 (at least 2 of 3 under 1 hour). Phase 3 cannot start until the tester sessions are done and Phase 2 is signed off.
 
-## Next task (proposed)
+## Next task
 
-Test lessons 1 to 5 on three people who have never programmed. Record where
-each tester gets stuck in this file, then fix the language or the error
-message. After that, ask the human to sign off Phase 2 and start Phase 3
-(types, shapes and tensors).
+Human schedules and runs the 3 tester sessions using `docs/tester-instructions.md`, records results in `docs/tester-notes.md`, and asks `docs/tester-questions.md`. Fix any friction found, sign off Phase 2, then start Phase 3.

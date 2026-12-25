@@ -69,3 +69,49 @@ fn generation_stays_in_vocabulary() {
         );
     }
 }
+
+#[test]
+fn checkpoint_save_and_reload_reproduces_sample() {
+    let device = Device::flex();
+    let train_device = device.clone().autodiff();
+    train_device.seed(11);
+    let data = CharData::from_text(&toy_text());
+    let model = toy_model(data.vocab_size(), &train_device);
+
+    let dir = std::env::temp_dir().join(format!("luffy_ckpt_test_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let save_config = TrainConfig {
+        steps: 20,
+        batch_size: 4,
+        learning_rate: 3e-3,
+        weight_decay: 0.01,
+        grad_clip: 1.0,
+        seed: 7,
+        log_every: 20,
+        eval_every: 0,
+        eval_batches: 1,
+        checkpoint_dir: Some(dir.clone()),
+        checkpoint_every: 20,
+        resume_from: None,
+    };
+
+    let (trained_model, _history) =
+        train(model, &data, &save_config, &device).expect("training with checkpoint should pass");
+    let before = generate(&trained_model, &data, "hello ", 5, 1.0, 42, &device);
+
+    let fresh_model = toy_model(data.vocab_size(), &train_device);
+    let reload_config = TrainConfig {
+        steps: 0,
+        checkpoint_dir: None,
+        checkpoint_every: 0,
+        resume_from: Some(dir.clone()),
+        ..save_config
+    };
+    let (reloaded_model, _history) =
+        train(fresh_model, &data, &reload_config, &device).expect("checkpoint reload should pass");
+    let after = generate(&reloaded_model, &data, "hello ", 5, 1.0, 42, &device);
+
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(before, after, "reloaded model should match sample output");
+}
