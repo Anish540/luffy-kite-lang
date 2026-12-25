@@ -1,0 +1,11 @@
+# Lesson 5: Write your own function
+def greet(name):
+    return f"Hello, {name}!"
+
+def add(a, b=1):
+    return a + b
+
+print(greet("Luffy"))
+print(greet("world"))
+print(add(2, 3))
+print(add(10))

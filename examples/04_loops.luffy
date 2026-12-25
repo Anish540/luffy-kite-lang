@@ -1,0 +1,7 @@
+# Lesson 4: Repeat work with a loop
+for number in range(5):
+    print("Count:", number)
+
+animals = ["cat", "dog", "fox"]
+for animal in animals:
+    print(animal.upper(), "has", len(animal), "letters")

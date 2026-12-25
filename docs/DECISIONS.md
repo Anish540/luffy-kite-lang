@@ -36,4 +36,5 @@ and `luffy train` trains and samples it. `luffy run` runs `.luffy` programs.
 `--checkpoint-dir`, `--save-every` and `--resume`, and a reload test confirms the
 same seed gives the same sample. Phase 2 error messages now end with a one-line
 `fix:` line; `tests/ten_errors.rs` checks the ten most common mistakes.
-**Gap:** The tutorial lessons and tester sessions do not exist yet.
+The first five tutorial lessons are in `examples/` and run end to end with
+`tests/tutorial_e2e.rs`. Tester sessions do not exist yet.

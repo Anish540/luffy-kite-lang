@@ -1,0 +1,9 @@
+# Lesson 2: Variables and numbers
+apples = 3
+pears = 5
+total = apples + pears
+print("apples:", apples)
+print("pears:", pears)
+print("total:", total)
+print("half of", total, "is", total / 2)
+print("7 // 2 =", 7 // 2, "and 7 % 2 =", 7 % 2)

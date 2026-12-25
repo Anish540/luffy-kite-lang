@@ -48,10 +48,12 @@ runtime error: division by zero (line 2, column 7)
   |
 2 | print(1 / 0)
   |       ^^^^^
+fix: Avoid the exact value that causes the problem
 ```
 
 Lex, syntax and runtime errors all use this format: a header with the message and
-source position, the offending line, and a caret underlining the span.
+source position, the offending line, a caret underlining the span, and a one-line
+`fix:` that says what to change.
 
 ## The language
 
@@ -153,11 +155,16 @@ src/
     env.rs           lexically scoped environments
     interp.rs        tree-walking interpreter, builtins, methods, `run()`
     error.rs         spans, error kinds, source-snippet rendering
+examples/
+  01_hello.luffy ... 05_functions.luffy   first five tutorial lessons
+  *.out              expected output for each lesson
+  README.md          lesson list and run commands
 tests/
   char_lm.rs         phase 1 model tests
   cli.rs             CLI tests for `luffy run`, errors and help
   programs.rs        phase 2 acceptance harness for the 50 example programs
   ten_errors.rs      golden tests for the ten most common mistakes
+  tutorial_e2e.rs    end-to-end run of the five tutorial lessons
   programs/          50 `NN_name.luffy` programs plus matching `.out` files
 ```
 
@@ -172,7 +179,9 @@ cargo test
 - `cargo test` runs 94 unit tests (lexer, parser, values, environments,
   interpreter, errors, RNG, data), 2 model tests, 8 CLI tests, 51
   program-suite tests (the 50 example programs plus a check that every file in
-  `tests/programs/` is listed and has an `.out` file) and 10 error tests.
+  `tests/programs/` is listed and has an `.out` file), 10 error tests and 3
+  end-to-end tutorial tests. Run the tutorial tests alone with
+  `cargo test --test tutorial_e2e`.
 - The 50 programs in `tests/programs/` double as examples: each `.luffy` file has
   an expected `.out` file, and `tests/programs.rs` asserts the interpreter prints
   exactly that. Run one by hand with

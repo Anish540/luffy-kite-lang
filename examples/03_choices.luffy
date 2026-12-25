@@ -1,0 +1,15 @@
+# Lesson 3: Make choices with if and else
+weather = "rain"
+
+if weather == "sun":
+    print("Take sunglasses.")
+elif weather == "rain":
+    print("Take an umbrella.")
+else:
+    print("Take a jacket.")
+
+age = 12
+if age >= 13:
+    print("You can watch the film alone.")
+else:
+    print("Watch the film with an adult.")
