@@ -3,21 +3,21 @@ use std::process::ExitCode;
 use std::str::FromStr;
 
 use burn::prelude::*;
-use kite::data::CharData;
-use kite::lang::interp::Interpreter;
-use kite::lang::parser;
-use kite::model::TinyGptConfig;
-use kite::train::{TrainConfig, generate, train};
+use luffy::data::CharData;
+use luffy::lang::interp::Interpreter;
+use luffy::lang::parser;
+use luffy::model::TinyGptConfig;
+use luffy::train::{TrainConfig, generate, train};
 
 const USAGE: &str = "\
-kite (prototype) - run Kite programs and train a tiny character-level language model
+luffy (prototype) - run Luffy programs and train a tiny character-level language model
 
 USAGE:
-    kite run FILE
-    kite train [OPTIONS]
+    luffy run FILE
+    luffy train [OPTIONS]
 
 OPTIONS:
-    FILE             Kite source file to run
+    FILE             Luffy source file to run
     --data PATH      Plain-text training corpus (default: data/tinyshakespeare.txt)
     --device NAME    auto, cuda or flex (default: auto)
     --steps N        Optimizer steps (default: 3000)
@@ -127,7 +127,7 @@ fn run_training(args: Args) -> Result<(), String> {
         .with_block_size(args.block);
     let model = model_config.init(&train_device);
     println!(
-        "kite prototype: device={} vocab={} dim={} heads={} layers={} block={} params={}",
+        "luffy prototype: device={} vocab={} dim={} heads={} layers={} block={} params={}",
         args.device,
         data.vocab_size(),
         args.dim,
@@ -180,7 +180,7 @@ fn run_train(args: impl Iterator<Item = String>) -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
             eprintln!("error: {message}");
-            eprintln!("try 'kite train --help'");
+            eprintln!("try 'luffy train --help'");
             ExitCode::FAILURE
         }
     }
@@ -188,13 +188,13 @@ fn run_train(args: impl Iterator<Item = String>) -> ExitCode {
 
 fn run_program(mut args: impl Iterator<Item = String>) -> ExitCode {
     let Some(path) = args.next() else {
-        eprintln!("error: missing FILE for 'kite run'");
-        eprintln!("usage: kite run FILE");
+        eprintln!("error: missing FILE for 'luffy run'");
+        eprintln!("usage: luffy run FILE");
         return ExitCode::FAILURE;
     };
     if let Some(extra) = args.next() {
         eprintln!("error: unexpected argument '{extra}'");
-        eprintln!("usage: kite run FILE");
+        eprintln!("usage: luffy run FILE");
         return ExitCode::FAILURE;
     }
     let source = match std::fs::read_to_string(&path) {

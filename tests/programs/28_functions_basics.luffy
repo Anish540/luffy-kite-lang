@@ -13,7 +13,7 @@ def describe(n):
         return "even"
     return "odd"
 
-print(greet("Kite"))
+print(greet("Luffy"))
 print(add(2, 3))
 print(square(7))
 print(describe(4), describe(9))

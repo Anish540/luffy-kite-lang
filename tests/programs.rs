@@ -1,7 +1,7 @@
 const PROGRAM_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs");
 
 fn run_program(source: &str) -> Result<String, String> {
-    kite::lang::interp::run(source).map_err(|err| err.render(source))
+    luffy::lang::interp::run(source).map_err(|err| err.render(source))
 }
 
 macro_rules! program_tests {
@@ -11,7 +11,7 @@ macro_rules! program_tests {
         $(
             #[test]
             fn $name() {
-                let source = include_str!(concat!("programs/", $file, ".kite"));
+                let source = include_str!(concat!("programs/", $file, ".luffy"));
                 let expected = include_str!(concat!("programs/", $file, ".out")).replace("\r\n", "\n");
                 let actual =
                     run_program(source).unwrap_or_else(|message| panic!("{}: {}", $file, message));
@@ -85,7 +85,7 @@ fn every_program_file_is_listed_and_has_expected_output() {
                 .into_string()
                 .expect("utf-8 file name")
         })
-        .filter_map(|name| name.strip_suffix(".kite").map(str::to_string))
+        .filter_map(|name| name.strip_suffix(".luffy").map(str::to_string))
         .collect();
     names.sort();
 
@@ -94,7 +94,7 @@ fn every_program_file_is_listed_and_has_expected_output() {
 
     assert_eq!(
         names, listed,
-        "every .kite file in tests/programs must be listed in program_tests!"
+        "every .luffy file in tests/programs must be listed in program_tests!"
     );
     assert_eq!(names.len(), 50, "phase 2 expects 50 example programs");
     for name in &names {

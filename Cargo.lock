@@ -3851,13 +3851,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e2db585e1d738fc771bf08a151420d3ed193d9d895a36df7f6f8a9456b911ddc"
 
 [[package]]
-name = "kite"
-version = "0.1.0"
-dependencies = [
- "burn",
-]
-
-[[package]]
 name = "kstat-rs"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4053,6 +4046,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ef9ac18847474e638e3702b76c65d4eb93428471a74778ef0f1be711717f89b5"
 dependencies = [
  "hashbrown 0.17.2",
+]
+
+[[package]]
+name = "luffy"
+version = "0.1.0"
+dependencies = [
+ "burn",
 ]
 
 [[package]]

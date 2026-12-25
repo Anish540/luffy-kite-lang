@@ -1,9 +1,9 @@
 use crate::lang::ast::*;
-use crate::lang::error::{ErrorKind, KiteError, Span};
+use crate::lang::error::{ErrorKind, LuffyError, Span};
 use crate::lang::lexer::{self, FStringPart as LexFStringPart, Token, TokenKind};
 
-/// Parse Kite source text into an abstract syntax tree.
-pub fn parse(source: &str) -> Result<Program, KiteError> {
+/// Parse Luffy source text into an abstract syntax tree.
+pub fn parse(source: &str) -> Result<Program, LuffyError> {
     let tokens = lexer::lex(source)?;
     let mut parser = Parser::new(tokens);
     parser.parse_program()
@@ -49,38 +49,38 @@ impl Parser {
         }
     }
 
-    fn expect_unit(&mut self, want: TokenKind, what: &str) -> Result<Token, KiteError> {
+    fn expect_unit(&mut self, want: TokenKind, what: &str) -> Result<Token, LuffyError> {
         if self.at_unit(&want) {
             Ok(self.advance())
         } else {
             let token = self.peek();
-            Err(KiteError::syntax(
+            Err(LuffyError::syntax(
                 format!("expected {what}, found {}", describe(&token.kind)),
                 token.span,
             ))
         }
     }
 
-    fn expect_ident(&mut self, what: &str) -> Result<(String, Span), KiteError> {
+    fn expect_ident(&mut self, what: &str) -> Result<(String, Span), LuffyError> {
         let token = self.peek().clone();
         match token.kind {
             TokenKind::Ident(name) => {
                 self.advance();
                 Ok((name, token.span))
             }
-            other => Err(KiteError::syntax(
+            other => Err(LuffyError::syntax(
                 format!("expected {what}, found {}", describe(&other)),
                 token.span,
             )),
         }
     }
 
-    fn expect_newline(&mut self, what: &str) -> Result<(), KiteError> {
+    fn expect_newline(&mut self, what: &str) -> Result<(), LuffyError> {
         if self.eat_unit(&TokenKind::Newline).is_some() {
             Ok(())
         } else {
             let token = self.peek();
-            Err(KiteError::syntax(
+            Err(LuffyError::syntax(
                 format!(
                     "expected newline after {what}, found {}",
                     describe(&token.kind)
@@ -90,7 +90,7 @@ impl Parser {
         }
     }
 
-    fn parse_program(&mut self) -> Result<Program, KiteError> {
+    fn parse_program(&mut self) -> Result<Program, LuffyError> {
         let mut statements = Vec::new();
         loop {
             while self.eat_unit(&TokenKind::Newline).is_some() {}
@@ -102,7 +102,7 @@ impl Parser {
         Ok(Program { statements })
     }
 
-    fn parse_statement(&mut self) -> Result<Stmt, KiteError> {
+    fn parse_statement(&mut self) -> Result<Stmt, LuffyError> {
         let token = self.peek().clone();
         match &token.kind {
             TokenKind::If => self.parse_if(),
@@ -146,27 +146,27 @@ impl Parser {
                     span: keyword.span,
                 })
             }
-            TokenKind::Indent => Err(KiteError::syntax(
+            TokenKind::Indent => Err(LuffyError::syntax(
                 "unexpected indentation (a block can only start after ':')",
                 token.span,
             )),
-            TokenKind::Dedent => Err(KiteError::syntax("unexpected end of block", token.span)),
+            TokenKind::Dedent => Err(LuffyError::syntax("unexpected end of block", token.span)),
             TokenKind::Elif | TokenKind::Else => {
                 let keyword = symbol(&token.kind).unwrap_or("?");
-                Err(KiteError::syntax(
+                Err(LuffyError::syntax(
                     format!("'{keyword}' without a matching 'if'"),
                     token.span,
                 ))
             }
-            TokenKind::Eof => Err(KiteError::syntax("unexpected end of file", token.span)),
+            TokenKind::Eof => Err(LuffyError::syntax("unexpected end of file", token.span)),
             _ => self.parse_simple_statement(),
         }
     }
 
-    fn parse_block(&mut self) -> Result<Vec<Stmt>, KiteError> {
+    fn parse_block(&mut self) -> Result<Vec<Stmt>, LuffyError> {
         if !self.at_unit(&TokenKind::Newline) {
             let token = self.peek();
-            return Err(KiteError::syntax(
+            return Err(LuffyError::syntax(
                 format!(
                     "expected a new line and an indented block, found {}",
                     describe(&token.kind)
@@ -177,7 +177,7 @@ impl Parser {
         self.advance();
         if !self.at_unit(&TokenKind::Indent) {
             let token = self.peek();
-            return Err(KiteError::syntax(
+            return Err(LuffyError::syntax(
                 format!(
                     "expected an indented block, found {}",
                     describe(&token.kind)
@@ -199,12 +199,12 @@ impl Parser {
         }
         if body.is_empty() {
             let token = self.peek();
-            return Err(KiteError::syntax("expected an indented block", token.span));
+            return Err(LuffyError::syntax("expected an indented block", token.span));
         }
         Ok(body)
     }
 
-    fn parse_simple_statement(&mut self) -> Result<Stmt, KiteError> {
+    fn parse_simple_statement(&mut self) -> Result<Stmt, LuffyError> {
         let start_span = self.peek().span;
         let expr = self.parse_expr()?;
         let kind = if self.eat_unit(&TokenKind::Assign).is_some() {
@@ -212,7 +212,7 @@ impl Parser {
             let value = self.parse_expr()?;
             if self.at_unit(&TokenKind::Assign) {
                 let token = self.peek();
-                return Err(KiteError::syntax(
+                return Err(LuffyError::syntax(
                     "chained assignment is not supported yet",
                     token.span,
                 ));
@@ -233,7 +233,7 @@ impl Parser {
         })
     }
 
-    fn parse_if(&mut self) -> Result<Stmt, KiteError> {
+    fn parse_if(&mut self) -> Result<Stmt, LuffyError> {
         let span = self.advance().span;
         let condition = self.parse_expr()?;
         self.expect_unit(TokenKind::Colon, "':' after the condition")?;
@@ -263,7 +263,7 @@ impl Parser {
         })
     }
 
-    fn parse_while(&mut self) -> Result<Stmt, KiteError> {
+    fn parse_while(&mut self) -> Result<Stmt, LuffyError> {
         let span = self.advance().span;
         let condition = self.parse_expr()?;
         self.expect_unit(TokenKind::Colon, "':' after the condition")?;
@@ -274,7 +274,7 @@ impl Parser {
         })
     }
 
-    fn parse_for(&mut self) -> Result<Stmt, KiteError> {
+    fn parse_for(&mut self) -> Result<Stmt, LuffyError> {
         let span = self.advance().span;
         let (target, target_span) = self.expect_ident("a variable name after 'for'")?;
         self.expect_unit(TokenKind::In, "'in' after the loop variable")?;
@@ -292,7 +292,7 @@ impl Parser {
         })
     }
 
-    fn parse_def(&mut self) -> Result<Stmt, KiteError> {
+    fn parse_def(&mut self) -> Result<Stmt, LuffyError> {
         let span = self.advance().span;
         let (name, name_span) = self.expect_ident("a function name after 'def'")?;
         self.expect_unit(TokenKind::LParen, "'(' after the function name")?;
@@ -301,7 +301,7 @@ impl Parser {
         while !self.at_unit(&TokenKind::RParen) {
             let (param_name, param_span) = self.expect_ident("a parameter name")?;
             if params.iter().any(|param| param.name == param_name) {
-                return Err(KiteError::syntax(
+                return Err(LuffyError::syntax(
                     format!("duplicate parameter name '{param_name}'"),
                     param_span,
                 ));
@@ -311,7 +311,7 @@ impl Parser {
                 Some(self.parse_expr()?)
             } else {
                 if seen_default {
-                    return Err(KiteError::syntax(
+                    return Err(LuffyError::syntax(
                         format!(
                             "parameter '{param_name}' without a default follows a parameter with a default"
                         ),
@@ -343,11 +343,11 @@ impl Parser {
         })
     }
 
-    fn parse_expr(&mut self) -> Result<Expr, KiteError> {
+    fn parse_expr(&mut self) -> Result<Expr, LuffyError> {
         self.parse_ternary()
     }
 
-    fn parse_ternary(&mut self) -> Result<Expr, KiteError> {
+    fn parse_ternary(&mut self) -> Result<Expr, LuffyError> {
         let then_expr = self.parse_or()?;
         if self.eat_unit(&TokenKind::If).is_some() {
             let condition = self.parse_or()?;
@@ -366,7 +366,7 @@ impl Parser {
         Ok(then_expr)
     }
 
-    fn parse_or(&mut self) -> Result<Expr, KiteError> {
+    fn parse_or(&mut self) -> Result<Expr, LuffyError> {
         let mut left = self.parse_and()?;
         while self.eat_unit(&TokenKind::Or).is_some() {
             let right = self.parse_and()?;
@@ -383,7 +383,7 @@ impl Parser {
         Ok(left)
     }
 
-    fn parse_and(&mut self) -> Result<Expr, KiteError> {
+    fn parse_and(&mut self) -> Result<Expr, LuffyError> {
         let mut left = self.parse_not()?;
         while self.eat_unit(&TokenKind::And).is_some() {
             let right = self.parse_not()?;
@@ -400,7 +400,7 @@ impl Parser {
         Ok(left)
     }
 
-    fn parse_not(&mut self) -> Result<Expr, KiteError> {
+    fn parse_not(&mut self) -> Result<Expr, LuffyError> {
         if let Some(keyword) = self.eat_unit(&TokenKind::Not) {
             let operand = self.parse_not()?;
             let span = merge_spans(keyword.span, operand.span);
@@ -412,7 +412,7 @@ impl Parser {
         self.parse_comparison()
     }
 
-    fn parse_comparison(&mut self) -> Result<Expr, KiteError> {
+    fn parse_comparison(&mut self) -> Result<Expr, LuffyError> {
         let left = self.parse_additive()?;
         let mut ops = Vec::new();
         let mut comparators = Vec::new();
@@ -430,7 +430,7 @@ impl Parser {
                     let not_token = self.advance();
                     if !self.at_unit(&TokenKind::In) {
                         let token = self.peek();
-                        return Err(KiteError::syntax(
+                        return Err(LuffyError::syntax(
                             format!(
                                 "expected 'in' after 'not' in comparison, found {}",
                                 describe(&token.kind)
@@ -465,7 +465,7 @@ impl Parser {
         })
     }
 
-    fn parse_additive(&mut self) -> Result<Expr, KiteError> {
+    fn parse_additive(&mut self) -> Result<Expr, LuffyError> {
         let mut left = self.parse_multiplicative()?;
         loop {
             let op = match self.peek().kind {
@@ -488,7 +488,7 @@ impl Parser {
         Ok(left)
     }
 
-    fn parse_multiplicative(&mut self) -> Result<Expr, KiteError> {
+    fn parse_multiplicative(&mut self) -> Result<Expr, LuffyError> {
         let mut left = self.parse_unary()?;
         loop {
             let op = match self.peek().kind {
@@ -513,7 +513,7 @@ impl Parser {
         Ok(left)
     }
 
-    fn parse_unary(&mut self) -> Result<Expr, KiteError> {
+    fn parse_unary(&mut self) -> Result<Expr, LuffyError> {
         if let Some(keyword) = self.eat_unit(&TokenKind::Minus) {
             let operand = self.parse_unary()?;
             let span = merge_spans(keyword.span, operand.span);
@@ -528,7 +528,7 @@ impl Parser {
         self.parse_power()
     }
 
-    fn parse_power(&mut self) -> Result<Expr, KiteError> {
+    fn parse_power(&mut self) -> Result<Expr, LuffyError> {
         let base = self.parse_postfix()?;
         if self.eat_unit(&TokenKind::DoubleStar).is_some() {
             let exponent = self.parse_unary()?;
@@ -545,7 +545,7 @@ impl Parser {
         Ok(base)
     }
 
-    fn parse_postfix(&mut self) -> Result<Expr, KiteError> {
+    fn parse_postfix(&mut self) -> Result<Expr, LuffyError> {
         let mut expr = self.parse_primary()?;
         loop {
             if self.eat_unit(&TokenKind::Dot).is_some() {
@@ -569,7 +569,7 @@ impl Parser {
         Ok(expr)
     }
 
-    fn parse_call_args(&mut self, callee: Expr) -> Result<Expr, KiteError> {
+    fn parse_call_args(&mut self, callee: Expr) -> Result<Expr, LuffyError> {
         let mut args: Vec<Arg> = Vec::new();
         let mut saw_keyword = false;
         while !self.at_unit(&TokenKind::RParen) {
@@ -583,7 +583,7 @@ impl Parser {
                     .iter()
                     .any(|arg| arg.name.as_deref() == Some(name.as_str()))
                 {
-                    return Err(KiteError::syntax(
+                    return Err(LuffyError::syntax(
                         format!("duplicate keyword argument '{name}'"),
                         name_span,
                     ));
@@ -598,7 +598,7 @@ impl Parser {
             } else {
                 let value = self.parse_expr()?;
                 if saw_keyword {
-                    return Err(KiteError::syntax(
+                    return Err(LuffyError::syntax(
                         "positional argument follows keyword argument",
                         value.span,
                     ));
@@ -625,11 +625,11 @@ impl Parser {
         })
     }
 
-    fn parse_subscript(&mut self, target: Expr) -> Result<Expr, KiteError> {
+    fn parse_subscript(&mut self, target: Expr) -> Result<Expr, LuffyError> {
         if self.eat_unit(&TokenKind::Colon).is_some() {
             if self.at_unit(&TokenKind::Colon) {
                 let token = self.peek();
-                return Err(KiteError::syntax(
+                return Err(LuffyError::syntax(
                     "slice step is not supported yet",
                     token.span,
                 ));
@@ -641,7 +641,7 @@ impl Parser {
             };
             if self.at_unit(&TokenKind::Colon) {
                 let token = self.peek();
-                return Err(KiteError::syntax(
+                return Err(LuffyError::syntax(
                     "slice step is not supported yet",
                     token.span,
                 ));
@@ -661,7 +661,7 @@ impl Parser {
         if self.eat_unit(&TokenKind::Colon).is_some() {
             if self.at_unit(&TokenKind::Colon) {
                 let token = self.peek();
-                return Err(KiteError::syntax(
+                return Err(LuffyError::syntax(
                     "slice step is not supported yet",
                     token.span,
                 ));
@@ -673,7 +673,7 @@ impl Parser {
             };
             if self.at_unit(&TokenKind::Colon) {
                 let token = self.peek();
-                return Err(KiteError::syntax(
+                return Err(LuffyError::syntax(
                     "slice step is not supported yet",
                     token.span,
                 ));
@@ -700,7 +700,7 @@ impl Parser {
         })
     }
 
-    fn parse_primary(&mut self) -> Result<Expr, KiteError> {
+    fn parse_primary(&mut self) -> Result<Expr, LuffyError> {
         let token = self.peek().clone();
         let span = token.span;
         match token.kind {
@@ -766,7 +766,7 @@ impl Parser {
                 let mut inner = self.parse_expr()?;
                 if self.at_unit(&TokenKind::Comma) {
                     let token = self.peek();
-                    return Err(KiteError::syntax(
+                    return Err(LuffyError::syntax(
                         "tuples are not supported yet (use a list like [a, b])",
                         token.span,
                     ));
@@ -776,14 +776,14 @@ impl Parser {
                 Ok(inner)
             }
             TokenKind::LBracket => self.parse_list(),
-            other => Err(KiteError::syntax(
+            other => Err(LuffyError::syntax(
                 format!("expected an expression, found {}", describe(&other)),
                 span,
             )),
         }
     }
 
-    fn parse_list(&mut self) -> Result<Expr, KiteError> {
+    fn parse_list(&mut self) -> Result<Expr, LuffyError> {
         let open = self.advance();
         if let Some(close) = self.eat_unit(&TokenKind::RBracket) {
             return Ok(Expr {
@@ -838,7 +838,7 @@ fn merge_spans(start: Span, end: Span) -> Span {
     }
 }
 
-fn expr_to_target(expr: Expr) -> Result<AssignTarget, KiteError> {
+fn expr_to_target(expr: Expr) -> Result<AssignTarget, LuffyError> {
     match expr.kind {
         ExprKind::Ident(name) => {
             let span = expr.span;
@@ -852,7 +852,7 @@ fn expr_to_target(expr: Expr) -> Result<AssignTarget, KiteError> {
                 span,
             })
         }
-        _ => Err(KiteError::syntax(
+        _ => Err(LuffyError::syntax(
             "cannot assign to this expression (only variables and list elements can be assigned)",
             expr.span,
         )),
@@ -872,7 +872,7 @@ fn augmented_op(kind: &TokenKind) -> Option<BinOp> {
     }
 }
 
-fn parse_fstring_parts(parts: Vec<LexFStringPart>) -> Result<Vec<FStringPart>, KiteError> {
+fn parse_fstring_parts(parts: Vec<LexFStringPart>) -> Result<Vec<FStringPart>, LuffyError> {
     let mut out = Vec::with_capacity(parts.len());
     for part in parts {
         match part {
@@ -886,14 +886,14 @@ fn parse_fstring_parts(parts: Vec<LexFStringPart>) -> Result<Vec<FStringPart>, K
     Ok(out)
 }
 
-fn parse_fstring_expr(source: &str, outer: Span) -> Result<Expr, KiteError> {
+fn parse_fstring_expr(source: &str, outer: Span) -> Result<Expr, LuffyError> {
     let tokens = match lexer::lex(source) {
         Ok(tokens) => tokens,
         Err(err) => {
             let column = outer
                 .column
                 .saturating_add(err.span.column.saturating_sub(1));
-            return Err(KiteError::new(
+            return Err(LuffyError::new(
                 ErrorKind::Lex,
                 format!("in f-string expression: {}", err.message),
                 Span::new(outer.line, column, err.span.len),
@@ -915,7 +915,7 @@ fn parse_fstring_expr(source: &str, outer: Span) -> Result<Expr, KiteError> {
         .collect();
     let mut sub = Parser::new(shifted);
     parse_fstring_expr_inner(&mut sub).map_err(|err| {
-        KiteError::new(
+        LuffyError::new(
             err.kind,
             format!("in f-string expression: {}", err.message),
             err.span,
@@ -923,11 +923,11 @@ fn parse_fstring_expr(source: &str, outer: Span) -> Result<Expr, KiteError> {
     })
 }
 
-fn parse_fstring_expr_inner(sub: &mut Parser) -> Result<Expr, KiteError> {
+fn parse_fstring_expr_inner(sub: &mut Parser) -> Result<Expr, LuffyError> {
     let expr = sub.parse_expr()?;
     if sub.eat_unit(&TokenKind::Newline).is_none() || !sub.at_unit(&TokenKind::Eof) {
         let token = sub.peek();
-        return Err(KiteError::syntax(
+        return Err(LuffyError::syntax(
             format!("unexpected {}", describe(&token.kind)),
             token.span,
         ));
@@ -1009,7 +1009,7 @@ mod tests {
         parse(source).unwrap_or_else(|err| panic!("expected clean parse, got: {err}"))
     }
 
-    fn parse_err(source: &str) -> KiteError {
+    fn parse_err(source: &str) -> LuffyError {
         match parse(source) {
             Ok(program) => panic!("expected a syntax error, got {program:?}"),
             Err(err) => err,
@@ -2024,7 +2024,7 @@ mod tests {
     #[test]
     fn parses_nested_fstrings_and_keyword_args_mixed_lines() {
         let program = parse_ok(
-            "def greet(name, punct=\"!\"):\n    return f\"hi {name.upper()}{punct}\"\nmsg = greet(\"kite\", punct=f\"{1 + 2}\")\n",
+            "def greet(name, punct=\"!\"):\n    return f\"hi {name.upper()}{punct}\"\nmsg = greet(\"luffy\", punct=f\"{1 + 2}\")\n",
         );
         assert_eq!(program.statements.len(), 2);
         match &program.statements[0].kind {

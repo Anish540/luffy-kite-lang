@@ -1,10 +1,10 @@
 use burn::prelude::*;
-use kite::data::CharData;
-use kite::model::{TinyGpt, TinyGptConfig};
-use kite::train::{TrainConfig, generate, train};
+use luffy::data::CharData;
+use luffy::model::{TinyGpt, TinyGptConfig};
+use luffy::train::{TrainConfig, generate, train};
 
 fn toy_text() -> String {
-    "hello kite\n".repeat(80)
+    "hello luffy\n".repeat(80)
 }
 
 fn toy_model(vocab: usize, device: &Device) -> TinyGpt {

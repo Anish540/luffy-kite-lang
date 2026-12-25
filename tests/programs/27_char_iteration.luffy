@@ -1,5 +1,5 @@
 # Looping over the characters of a string.
-text = "Kite flies at 120 km/h"
+text = "Luffy flies at 120 km/h"
 vowels = 0
 digits = 0
 spaces = 0

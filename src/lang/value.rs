@@ -4,7 +4,7 @@ use std::rc::Rc;
 use crate::lang::ast::Stmt;
 use crate::lang::env::Env;
 
-/// A runtime value in Kite.
+/// A runtime value in Luffy.
 #[derive(Debug, Clone)]
 pub enum Value {
     None,

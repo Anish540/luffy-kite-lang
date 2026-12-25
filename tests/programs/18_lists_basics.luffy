@@ -10,7 +10,7 @@ print(numbers[1:4])
 print(numbers[:2])
 print(numbers[3:])
 print(numbers[-2:])
-word = "kite"
+word = "luffy"
 print(word[1:3])
 print(word[:-1])
 print(word[:])

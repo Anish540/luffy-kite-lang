@@ -13,7 +13,7 @@ def sort_letters(word):
 def are_anagrams(first, second):
     return sort_letters(first) == sort_letters(second)
 
-print(sort_letters("kite"))
+print(sort_letters("luffy"))
 print(are_anagrams("listen", "silent"))
 print(are_anagrams("Dormitory", "Dirty room"))
 print(are_anagrams("hello", "world"))

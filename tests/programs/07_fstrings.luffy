@@ -1,5 +1,5 @@
 # f-strings: interpolation and format specs (align, width, precision, type).
-name = "Kite"
+name = "Luffy"
 version = 2
 price = 12.5
 print(f"{name} version {version}")

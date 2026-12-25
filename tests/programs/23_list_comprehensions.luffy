@@ -3,7 +3,7 @@ squares = [n * n for n in range(1, 6)]
 print(squares)
 evens = [n for n in range(10) if n % 2 == 0]
 print(evens)
-words = ["kite", "is", "fun"]
+words = ["luffy", "is", "fun"]
 print([len(w) for w in words])
 print([w.upper() for w in words])
 n = 3

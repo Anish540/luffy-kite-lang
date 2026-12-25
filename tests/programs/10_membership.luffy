@@ -1,7 +1,7 @@
 # in / not in for strings and lists.
-print("kit" in "kite")
-print("cat" in "kite")
-print("z" not in "kite")
+print("luf" in "luffy")
+print("cat" in "luffy")
+print("z" not in "luffy")
 print(2 in [1, 2, 3])
 print(4 in [1, 2, 3])
 print("a" in ["a", "b"])

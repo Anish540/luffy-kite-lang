@@ -7,7 +7,7 @@
 
 - Saved `docs/MASTER_PROMPT.md` (updated version with "Ease of learning").
 - Created `AGENTS.md`, `docs/DECISIONS.md`, `docs/PROGRESS.md`.
-- Existing code (from the "Kite" prototype): Burn character-level GPT
+- Existing code (from the "Luffy" prototype): Burn character-level GPT
   (`src/model.rs`, `src/train.rs`, `src/data.rs`), training loop with loss log
   and sampling, tree-walking interpreter, lexer, parser, 50 example programs.
 
@@ -23,7 +23,7 @@
 
 ## Open questions
 
-- Rename "Kite" (crate, binary, `.kite`) to "Luffy" (binary, `.luffy`)?
+- Renamed the project to "Luffy" (Step 1).
 - Phase 1 exit test not fully met: no checkpoint save/reload exists yet.
 - Phase 2 gaps: errors have no suggested one-line fix; tutorial lessons and
   tester sessions do not exist.

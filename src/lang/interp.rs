@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use crate::lang::ast::*;
 use crate::lang::env::{self, Env};
-use crate::lang::error::{KiteError, Span};
+use crate::lang::error::{LuffyError, Span};
 use crate::lang::parser;
 use crate::lang::value::{Function, FunctionParam, Value};
 
@@ -16,15 +16,15 @@ const BUILTIN_NAMES: &[&str] = &[
     "print", "len", "range", "str", "int", "float", "bool", "abs", "min", "max", "sum",
 ];
 
-/// Run Kite source text from start to finish and return everything it printed.
-pub fn run(source: &str) -> Result<String, KiteError> {
+/// Run Luffy source text from start to finish and return everything it printed.
+pub fn run(source: &str) -> Result<String, LuffyError> {
     let program = parser::parse(source)?;
     let mut interpreter = Interpreter::new();
     interpreter.execute(&program)?;
     Ok(interpreter.output)
 }
 
-/// Executes a parsed Kite program, collecting printed output as it goes.
+/// Executes a parsed Luffy program, collecting printed output as it goes.
 pub struct Interpreter {
     globals: Rc<RefCell<Env>>,
     output: String,
@@ -53,13 +53,13 @@ impl Interpreter {
     }
 
     /// Run every statement in `program`, stopping at the first error.
-    pub fn execute(&mut self, program: &Program) -> Result<(), KiteError> {
+    pub fn execute(&mut self, program: &Program) -> Result<(), LuffyError> {
         let env = Rc::clone(&self.globals);
         match self.exec_block(&program.statements, &env)? {
             Flow::Normal => Ok(()),
-            Flow::Break(span) => Err(KiteError::runtime("'break' outside loop", span)),
-            Flow::Continue(span) => Err(KiteError::runtime("'continue' outside loop", span)),
-            Flow::Return(_, span) => Err(KiteError::runtime("'return' outside function", span)),
+            Flow::Break(span) => Err(LuffyError::runtime("'break' outside loop", span)),
+            Flow::Continue(span) => Err(LuffyError::runtime("'continue' outside loop", span)),
+            Flow::Return(_, span) => Err(LuffyError::runtime("'return' outside function", span)),
         }
     }
 
@@ -67,7 +67,7 @@ impl Interpreter {
         &mut self,
         statements: &[Stmt],
         env: &Rc<RefCell<Env>>,
-    ) -> Result<Flow, KiteError> {
+    ) -> Result<Flow, LuffyError> {
         for statement in statements {
             let flow = self.exec_stmt(statement, env)?;
             if !matches!(flow, Flow::Normal) {
@@ -77,7 +77,7 @@ impl Interpreter {
         Ok(Flow::Normal)
     }
 
-    fn exec_stmt(&mut self, stmt: &Stmt, env: &Rc<RefCell<Env>>) -> Result<Flow, KiteError> {
+    fn exec_stmt(&mut self, stmt: &Stmt, env: &Rc<RefCell<Env>>) -> Result<Flow, LuffyError> {
         match &stmt.kind {
             StmtKind::Expr(expr) => {
                 self.eval(expr, env)?;
@@ -126,7 +126,7 @@ impl Interpreter {
         target: &AssignTarget,
         value: &Expr,
         env: &Rc<RefCell<Env>>,
-    ) -> Result<(), KiteError> {
+    ) -> Result<(), LuffyError> {
         let value = self.eval(value, env)?;
         self.assign_target(target, value, env)
     }
@@ -136,7 +136,7 @@ impl Interpreter {
         branches: &[(Expr, Vec<Stmt>)],
         else_body: &[Stmt],
         env: &Rc<RefCell<Env>>,
-    ) -> Result<Flow, KiteError> {
+    ) -> Result<Flow, LuffyError> {
         for (condition, body) in branches {
             if self.eval(condition, env)?.truthy() {
                 return self.exec_block(body, env);
@@ -150,7 +150,7 @@ impl Interpreter {
         condition: &Expr,
         body: &[Stmt],
         env: &Rc<RefCell<Env>>,
-    ) -> Result<Flow, KiteError> {
+    ) -> Result<Flow, LuffyError> {
         while self.eval(condition, env)?.truthy() {
             match self.exec_block(body, env)? {
                 Flow::Normal => {}
@@ -168,7 +168,7 @@ impl Interpreter {
         iterable: &Expr,
         body: &[Stmt],
         env: &Rc<RefCell<Env>>,
-    ) -> Result<Flow, KiteError> {
+    ) -> Result<Flow, LuffyError> {
         let value = self.eval(iterable, env)?;
         let items = iterable_items(&value, iterable.span)?;
         for item in items {
@@ -189,7 +189,7 @@ impl Interpreter {
         params: &[Param],
         body: &[Stmt],
         env: &Rc<RefCell<Env>>,
-    ) -> Result<(), KiteError> {
+    ) -> Result<(), LuffyError> {
         let mut evaluated = Vec::with_capacity(params.len());
         for param in params {
             let default = match &param.default {
@@ -216,7 +216,7 @@ impl Interpreter {
         target: &AssignTarget,
         value: Value,
         env: &Rc<RefCell<Env>>,
-    ) -> Result<(), KiteError> {
+    ) -> Result<(), LuffyError> {
         match target {
             AssignTarget::Var { name, .. } => {
                 env::assign(env, name.clone(), value);
@@ -230,7 +230,7 @@ impl Interpreter {
                 let container = self.eval(target, env)?;
                 let key = self.eval(index, env)?;
                 let Value::List(items) = &container else {
-                    return Err(KiteError::runtime(
+                    return Err(LuffyError::runtime(
                         format!(
                             "'{}' object does not support item assignment",
                             container.type_name()
@@ -251,7 +251,7 @@ impl Interpreter {
         op: BinOp,
         value: &Expr,
         env: &Rc<RefCell<Env>>,
-    ) -> Result<(), KiteError> {
+    ) -> Result<(), LuffyError> {
         let target_span = match target {
             AssignTarget::Var { span, .. } | AssignTarget::Index { span, .. } => *span,
         };
@@ -259,7 +259,7 @@ impl Interpreter {
         match target {
             AssignTarget::Var { name, .. } => {
                 let old = env::lookup(env, name).ok_or_else(|| {
-                    KiteError::runtime(format!("name '{name}' is not defined"), target_span)
+                    LuffyError::runtime(format!("name '{name}' is not defined"), target_span)
                 })?;
                 let rhs = self.eval(value, env)?;
                 let new_value = binary_op(op, &old, &rhs, op_span)?;
@@ -270,7 +270,7 @@ impl Interpreter {
                 let container = self.eval(target, env)?;
                 let key = self.eval(index, env)?;
                 let Value::List(items) = &container else {
-                    return Err(KiteError::runtime(
+                    return Err(LuffyError::runtime(
                         format!(
                             "'{}' object does not support item assignment",
                             container.type_name()
@@ -283,7 +283,7 @@ impl Interpreter {
                 let rhs = self.eval(value, env)?;
                 let new_value = binary_op(op, &old, &rhs, op_span)?;
                 if position >= items.borrow().len() {
-                    return Err(KiteError::runtime("list index out of range", target_span));
+                    return Err(LuffyError::runtime("list index out of range", target_span));
                 }
                 items.borrow_mut()[position] = new_value;
                 Ok(())
@@ -291,7 +291,7 @@ impl Interpreter {
         }
     }
 
-    fn eval(&mut self, expr: &Expr, env: &Rc<RefCell<Env>>) -> Result<Value, KiteError> {
+    fn eval(&mut self, expr: &Expr, env: &Rc<RefCell<Env>>) -> Result<Value, LuffyError> {
         match &expr.kind {
             ExprKind::Int(value) => Ok(Value::Int(*value)),
             ExprKind::Float(value) => Ok(Value::Float(*value)),
@@ -333,7 +333,7 @@ impl Interpreter {
         }
     }
 
-    fn eval_list(&mut self, items: &[Expr], env: &Rc<RefCell<Env>>) -> Result<Value, KiteError> {
+    fn eval_list(&mut self, items: &[Expr], env: &Rc<RefCell<Env>>) -> Result<Value, LuffyError> {
         let mut values = Vec::with_capacity(items.len());
         for item in items {
             values.push(self.eval(item, env)?);
@@ -348,7 +348,7 @@ impl Interpreter {
         iterable: &Expr,
         condition: Option<&Expr>,
         env: &Rc<RefCell<Env>>,
-    ) -> Result<Value, KiteError> {
+    ) -> Result<Value, LuffyError> {
         let value = self.eval(iterable, env)?;
         let items = iterable_items(&value, iterable.span)?;
         let scope = Env::child(env);
@@ -370,14 +370,14 @@ impl Interpreter {
         operand: &Expr,
         env: &Rc<RefCell<Env>>,
         span: Span,
-    ) -> Result<Value, KiteError> {
+    ) -> Result<Value, LuffyError> {
         match self.eval(operand, env)? {
             Value::Int(number) => number
                 .checked_neg()
                 .map(Value::Int)
-                .ok_or_else(|| KiteError::runtime("integer overflow", span)),
+                .ok_or_else(|| LuffyError::runtime("integer overflow", span)),
             Value::Float(number) => Ok(Value::Float(-number)),
-            other => Err(KiteError::runtime(
+            other => Err(LuffyError::runtime(
                 format!("bad operand type for unary -: '{}'", other.type_name()),
                 span,
             )),
@@ -391,7 +391,7 @@ impl Interpreter {
         right: &Expr,
         env: &Rc<RefCell<Env>>,
         span: Span,
-    ) -> Result<Value, KiteError> {
+    ) -> Result<Value, LuffyError> {
         let left = self.eval(left, env)?;
         let right = self.eval(right, env)?;
         binary_op(op, &left, &right, span)
@@ -403,7 +403,7 @@ impl Interpreter {
         left: &Expr,
         right: &Expr,
         env: &Rc<RefCell<Env>>,
-    ) -> Result<Value, KiteError> {
+    ) -> Result<Value, LuffyError> {
         let left = self.eval(left, env)?;
         match op {
             BoolOp::And => {
@@ -430,7 +430,7 @@ impl Interpreter {
         comparators: &[Expr],
         env: &Rc<RefCell<Env>>,
         span: Span,
-    ) -> Result<Value, KiteError> {
+    ) -> Result<Value, LuffyError> {
         let mut left_value = self.eval(left, env)?;
         for (op, comparator) in ops.iter().zip(comparators) {
             let right_value = self.eval(comparator, env)?;
@@ -442,7 +442,7 @@ impl Interpreter {
         Ok(Value::Bool(true))
     }
 
-    fn eval_not(&mut self, operand: &Expr, env: &Rc<RefCell<Env>>) -> Result<Value, KiteError> {
+    fn eval_not(&mut self, operand: &Expr, env: &Rc<RefCell<Env>>) -> Result<Value, LuffyError> {
         let value = self.eval(operand, env)?;
         Ok(Value::Bool(!value.truthy()))
     }
@@ -453,7 +453,7 @@ impl Interpreter {
         index: &Expr,
         env: &Rc<RefCell<Env>>,
         span: Span,
-    ) -> Result<Value, KiteError> {
+    ) -> Result<Value, LuffyError> {
         let container = self.eval(target, env)?;
         let key = self.eval(index, env)?;
         index_value(&container, &key, span)
@@ -466,7 +466,7 @@ impl Interpreter {
         end: Option<&Expr>,
         env: &Rc<RefCell<Env>>,
         span: Span,
-    ) -> Result<Value, KiteError> {
+    ) -> Result<Value, LuffyError> {
         let container = self.eval(target, env)?;
         let start = match start {
             Some(expr) => Some(self.eval(expr, env)?),
@@ -485,7 +485,7 @@ impl Interpreter {
         then_expr: &Expr,
         else_expr: &Expr,
         env: &Rc<RefCell<Env>>,
-    ) -> Result<Value, KiteError> {
+    ) -> Result<Value, LuffyError> {
         if self.eval(condition, env)?.truthy() {
             self.eval(then_expr, env)
         } else {
@@ -497,7 +497,7 @@ impl Interpreter {
         &mut self,
         parts: &[FStringPart],
         env: &Rc<RefCell<Env>>,
-    ) -> Result<Value, KiteError> {
+    ) -> Result<Value, LuffyError> {
         let mut out = String::new();
         for part in parts {
             match part {
@@ -520,7 +520,7 @@ impl Interpreter {
         args: &[Arg],
         env: &Rc<RefCell<Env>>,
         span: Span,
-    ) -> Result<Value, KiteError> {
+    ) -> Result<Value, LuffyError> {
         match &callee.kind {
             ExprKind::Ident(name) => self.call_identifier(name, args, env, span, callee.span),
             ExprKind::Attr { target, name } => {
@@ -543,7 +543,7 @@ impl Interpreter {
         env: &Rc<RefCell<Env>>,
         span: Span,
         callee_span: Span,
-    ) -> Result<Value, KiteError> {
+    ) -> Result<Value, LuffyError> {
         if let Some(value) = env::lookup(env, name) {
             let args = self.eval_args(args, env)?;
             self.call_value(&value, args, span)
@@ -551,7 +551,7 @@ impl Interpreter {
             let args = self.eval_args(args, env)?;
             self.call_builtin(name, args, span)
         } else {
-            Err(KiteError::runtime(
+            Err(LuffyError::runtime(
                 format!("name '{name}' is not defined"),
                 callee_span,
             ))
@@ -562,7 +562,7 @@ impl Interpreter {
         &mut self,
         args: &[Arg],
         env: &Rc<RefCell<Env>>,
-    ) -> Result<EvaluatedArgs, KiteError> {
+    ) -> Result<EvaluatedArgs, LuffyError> {
         let mut evaluated = EvaluatedArgs {
             positional: Vec::new(),
             keywords: Vec::new(),
@@ -582,10 +582,10 @@ impl Interpreter {
         callee: &Value,
         args: EvaluatedArgs,
         span: Span,
-    ) -> Result<Value, KiteError> {
+    ) -> Result<Value, LuffyError> {
         match callee {
             Value::Function(function) => self.call_function(function, args, span),
-            other => Err(KiteError::runtime(
+            other => Err(LuffyError::runtime(
                 format!("'{}' object is not callable", other.type_name()),
                 span,
             )),
@@ -597,7 +597,7 @@ impl Interpreter {
         function: &Rc<Function>,
         args: EvaluatedArgs,
         span: Span,
-    ) -> Result<Value, KiteError> {
+    ) -> Result<Value, LuffyError> {
         if self.depth >= MAX_RECURSION_DEPTH {
             return Err(recursion_error(function, span));
         }
@@ -608,8 +608,8 @@ impl Interpreter {
         match result? {
             Flow::Normal => Ok(Value::None),
             Flow::Return(value, _) => Ok(value),
-            Flow::Break(span) => Err(KiteError::runtime("'break' outside loop", span)),
-            Flow::Continue(span) => Err(KiteError::runtime("'continue' outside loop", span)),
+            Flow::Break(span) => Err(LuffyError::runtime("'break' outside loop", span)),
+            Flow::Continue(span) => Err(LuffyError::runtime("'continue' outside loop", span)),
         }
     }
 
@@ -618,13 +618,13 @@ impl Interpreter {
         name: &str,
         args: EvaluatedArgs,
         span: Span,
-    ) -> Result<Value, KiteError> {
+    ) -> Result<Value, LuffyError> {
         let EvaluatedArgs {
             positional: args,
             keywords,
         } = args;
         if !keywords.is_empty() {
-            return Err(KiteError::runtime(
+            return Err(LuffyError::runtime(
                 format!("function '{name}' does not accept keyword arguments"),
                 span,
             ));
@@ -641,7 +641,7 @@ impl Interpreter {
                 match &args[0] {
                     Value::Str(text) => Ok(Value::Int(text.chars().count() as i64)),
                     Value::List(items) => Ok(Value::Int(items.borrow().len() as i64)),
-                    other => Err(KiteError::runtime(
+                    other => Err(LuffyError::runtime(
                         format!("object of type '{}' has no len()", other.type_name()),
                         span,
                     )),
@@ -654,7 +654,7 @@ impl Interpreter {
                     match arg {
                         Value::Int(value) => numbers.push(*value),
                         other => {
-                            return Err(KiteError::runtime(
+                            return Err(LuffyError::runtime(
                                 format!(
                                     "range() arguments must be integers, not '{}'",
                                     other.type_name()
@@ -671,11 +671,11 @@ impl Interpreter {
                     _ => unreachable!("argument count was checked above"),
                 };
                 if step == 0 {
-                    return Err(KiteError::runtime("range() arg 3 must not be zero", span));
+                    return Err(LuffyError::runtime("range() arg 3 must not be zero", span));
                 }
                 let count = range_len(start, stop, step);
                 if count > i128::from(MAX_RANGE_LEN) {
-                    return Err(KiteError::runtime(
+                    return Err(LuffyError::runtime(
                         format!("range() is too large (more than {MAX_RANGE_LEN} items)"),
                         span,
                     ));
@@ -701,13 +701,13 @@ impl Interpreter {
                     Value::Str(text) => {
                         let trimmed = text.trim();
                         trimmed.parse::<i64>().map(Value::Int).map_err(|_| {
-                            KiteError::runtime(
+                            LuffyError::runtime(
                                 format!("invalid literal for int() with base 10: '{trimmed}'"),
                                 span,
                             )
                         })
                     }
-                    other => Err(KiteError::runtime(
+                    other => Err(LuffyError::runtime(
                         format!(
                             "int() argument must be a string or a number, not '{}'",
                             other.type_name()
@@ -725,13 +725,13 @@ impl Interpreter {
                     Value::Str(text) => {
                         let trimmed = text.trim();
                         trimmed.parse::<f64>().map(Value::Float).map_err(|_| {
-                            KiteError::runtime(
+                            LuffyError::runtime(
                                 format!("could not convert string to float: '{trimmed}'"),
                                 span,
                             )
                         })
                     }
-                    other => Err(KiteError::runtime(
+                    other => Err(LuffyError::runtime(
                         format!(
                             "float() argument must be a string or a number, not '{}'",
                             other.type_name()
@@ -750,9 +750,9 @@ impl Interpreter {
                     Value::Int(value) => value
                         .checked_abs()
                         .map(Value::Int)
-                        .ok_or_else(|| KiteError::runtime("integer overflow", span)),
+                        .ok_or_else(|| LuffyError::runtime("integer overflow", span)),
                     Value::Float(value) => Ok(Value::Float(value.abs())),
-                    other => Err(KiteError::runtime(
+                    other => Err(LuffyError::runtime(
                         format!("bad operand type for abs(): '{}'", other.type_name()),
                         span,
                     )),
@@ -760,7 +760,7 @@ impl Interpreter {
             }
             "min" | "max" => {
                 if args.is_empty() {
-                    return Err(KiteError::runtime(
+                    return Err(LuffyError::runtime(
                         format!("function '{name}' expects at least 1 argument, got 0"),
                         span,
                     ));
@@ -772,7 +772,7 @@ impl Interpreter {
                 };
                 let mut iter = candidates.into_iter();
                 let mut best = iter.next().ok_or_else(|| {
-                    KiteError::runtime(format!("{name}() argument is an empty sequence"), span)
+                    LuffyError::runtime(format!("{name}() argument is an empty sequence"), span)
                 })?;
                 let op = if name == "min" {
                     CompareOp::Lt
@@ -799,7 +799,7 @@ impl Interpreter {
                 }
                 Ok(total)
             }
-            _ => Err(KiteError::runtime(
+            _ => Err(LuffyError::runtime(
                 format!("name '{name}' is not defined"),
                 span,
             )),
@@ -823,20 +823,20 @@ fn is_builtin(name: &str) -> bool {
     BUILTIN_NAMES.contains(&name)
 }
 
-fn lookup_name(env: &Rc<RefCell<Env>>, name: &str, span: Span) -> Result<Value, KiteError> {
+fn lookup_name(env: &Rc<RefCell<Env>>, name: &str, span: Span) -> Result<Value, LuffyError> {
     env::lookup(env, name)
-        .ok_or_else(|| KiteError::runtime(format!("name '{name}' is not defined"), span))
+        .ok_or_else(|| LuffyError::runtime(format!("name '{name}' is not defined"), span))
 }
 
-fn attribute_as_value(name: &str, span: Span) -> KiteError {
-    KiteError::runtime(
+fn attribute_as_value(name: &str, span: Span) -> LuffyError {
+    LuffyError::runtime(
         format!("attribute '{name}' can only be used in a method call like value.{name}(...)"),
         span,
     )
 }
 
-fn recursion_error(function: &Function, span: Span) -> KiteError {
-    KiteError::runtime(
+fn recursion_error(function: &Function, span: Span) -> LuffyError {
+    LuffyError::runtime(
         format!(
             "maximum recursion depth ({MAX_RECURSION_DEPTH}) exceeded while calling '{}'",
             function.name
@@ -849,7 +849,7 @@ fn bind_arguments(
     function: &Function,
     args: EvaluatedArgs,
     span: Span,
-) -> Result<Rc<RefCell<Env>>, KiteError> {
+) -> Result<Rc<RefCell<Env>>, LuffyError> {
     let local = Env::child(&function.closure);
     let EvaluatedArgs {
         positional,
@@ -858,7 +858,7 @@ fn bind_arguments(
     let given = positional.len();
     if given > function.params.len() {
         let expected = function.params.len();
-        return Err(KiteError::runtime(
+        return Err(LuffyError::runtime(
             format!(
                 "function '{}' takes {expected} positional {} but {given} {} given",
                 function.name,
@@ -875,7 +875,7 @@ fn bind_arguments(
     }
     for (name, value, arg_span) in keywords {
         let Some(index) = function.params.iter().position(|param| param.name == name) else {
-            return Err(KiteError::runtime(
+            return Err(LuffyError::runtime(
                 format!(
                     "function '{}' got an unexpected keyword argument '{name}'",
                     function.name
@@ -884,7 +884,7 @@ fn bind_arguments(
             ));
         };
         if bound[index] {
-            return Err(KiteError::runtime(
+            return Err(LuffyError::runtime(
                 format!(
                     "function '{}' got multiple values for argument '{name}'",
                     function.name
@@ -911,7 +911,7 @@ fn bind_arguments(
             .map(|name| format!("'{name}'"))
             .collect::<Vec<_>>()
             .join(", ");
-        return Err(KiteError::runtime(
+        return Err(LuffyError::runtime(
             format!(
                 "function '{}' missing required {} {names}",
                 function.name,
@@ -934,7 +934,7 @@ fn check_arg_count(
     min: usize,
     max: usize,
     span: Span,
-) -> Result<(), KiteError> {
+) -> Result<(), LuffyError> {
     if (min..=max).contains(&got) {
         return Ok(());
     }
@@ -946,7 +946,7 @@ fn check_arg_count(
     } else {
         format!("{kind} '{name}' expects between {min} and {max} arguments, got {got}")
     };
-    Err(KiteError::runtime(message, span))
+    Err(LuffyError::runtime(message, span))
 }
 
 fn span_through(start: Span, end: Span) -> Span {
@@ -962,8 +962,8 @@ fn span_through(start: Span, end: Span) -> Span {
     }
 }
 
-fn unsupported(op: &str, left: &Value, right: &Value, span: Span) -> Result<Value, KiteError> {
-    Err(KiteError::runtime(
+fn unsupported(op: &str, left: &Value, right: &Value, span: Span) -> Result<Value, LuffyError> {
+    Err(LuffyError::runtime(
         format!(
             "unsupported operand types for {op}: '{}' and '{}'",
             left.type_name(),
@@ -973,10 +973,10 @@ fn unsupported(op: &str, left: &Value, right: &Value, span: Span) -> Result<Valu
     ))
 }
 
-fn checked(result: Option<i64>, span: Span) -> Result<Value, KiteError> {
+fn checked(result: Option<i64>, span: Span) -> Result<Value, LuffyError> {
     result
         .map(Value::Int)
-        .ok_or_else(|| KiteError::runtime("integer overflow", span))
+        .ok_or_else(|| LuffyError::runtime("integer overflow", span))
 }
 
 fn numeric(value: &Value) -> Option<f64> {
@@ -987,7 +987,7 @@ fn numeric(value: &Value) -> Option<f64> {
     }
 }
 
-fn binary_op(op: BinOp, left: &Value, right: &Value, span: Span) -> Result<Value, KiteError> {
+fn binary_op(op: BinOp, left: &Value, right: &Value, span: Span) -> Result<Value, LuffyError> {
     match op {
         BinOp::Add => match (left, right) {
             (Value::Int(a), Value::Int(b)) => checked(a.checked_add(*b), span),
@@ -1023,7 +1023,7 @@ fn binary_op(op: BinOp, left: &Value, right: &Value, span: Span) -> Result<Value
         BinOp::Div => match (numeric(left), numeric(right)) {
             (Some(a), Some(b)) => {
                 if b == 0.0 {
-                    return Err(KiteError::runtime("division by zero", span));
+                    return Err(LuffyError::runtime("division by zero", span));
                 }
                 Ok(Value::Float(a / b))
             }
@@ -1032,23 +1032,23 @@ fn binary_op(op: BinOp, left: &Value, right: &Value, span: Span) -> Result<Value
         BinOp::FloorDiv => match (left, right) {
             (Value::Int(a), Value::Int(b)) => {
                 if *b == 0 {
-                    return Err(KiteError::runtime("division by zero", span));
+                    return Err(LuffyError::runtime("division by zero", span));
                 }
                 let (Some(mut quotient), Some(remainder)) = (a.checked_div(*b), a.checked_rem(*b))
                 else {
-                    return Err(KiteError::runtime("integer overflow", span));
+                    return Err(LuffyError::runtime("integer overflow", span));
                 };
                 if remainder != 0 && (remainder < 0) != (*b < 0) {
                     quotient = quotient
                         .checked_sub(1)
-                        .ok_or_else(|| KiteError::runtime("integer overflow", span))?;
+                        .ok_or_else(|| LuffyError::runtime("integer overflow", span))?;
                 }
                 Ok(Value::Int(quotient))
             }
             _ => match (numeric(left), numeric(right)) {
                 (Some(a), Some(b)) => {
                     if b == 0.0 {
-                        return Err(KiteError::runtime("division by zero", span));
+                        return Err(LuffyError::runtime("division by zero", span));
                     }
                     Ok(Value::Float((a / b).floor()))
                 }
@@ -1058,22 +1058,22 @@ fn binary_op(op: BinOp, left: &Value, right: &Value, span: Span) -> Result<Value
         BinOp::Mod => match (left, right) {
             (Value::Int(a), Value::Int(b)) => {
                 if *b == 0 {
-                    return Err(KiteError::runtime("division by zero", span));
+                    return Err(LuffyError::runtime("division by zero", span));
                 }
                 let mut remainder = a
                     .checked_rem(*b)
-                    .ok_or_else(|| KiteError::runtime("integer overflow", span))?;
+                    .ok_or_else(|| LuffyError::runtime("integer overflow", span))?;
                 if remainder != 0 && (remainder < 0) != (*b < 0) {
                     remainder = remainder
                         .checked_add(*b)
-                        .ok_or_else(|| KiteError::runtime("integer overflow", span))?;
+                        .ok_or_else(|| LuffyError::runtime("integer overflow", span))?;
                 }
                 Ok(Value::Int(remainder))
             }
             _ => match (numeric(left), numeric(right)) {
                 (Some(a), Some(b)) => {
                     if b == 0.0 {
-                        return Err(KiteError::runtime("division by zero", span));
+                        return Err(LuffyError::runtime("division by zero", span));
                     }
                     let mut remainder = a % b;
                     if remainder != 0.0 && (remainder < 0.0) != (b < 0.0) {
@@ -1094,13 +1094,13 @@ fn binary_op(op: BinOp, left: &Value, right: &Value, span: Span) -> Result<Value
     }
 }
 
-fn repeat_str(text: &str, count: i64, span: Span) -> Result<Value, KiteError> {
+fn repeat_str(text: &str, count: i64, span: Span) -> Result<Value, LuffyError> {
     if count <= 0 || text.is_empty() {
         return Ok(Value::Str(String::new()));
     }
     let total = text.chars().count().saturating_mul(count as usize);
     if total > MAX_REPEAT_LEN {
-        return Err(KiteError::runtime("repeated sequence is too large", span));
+        return Err(LuffyError::runtime("repeated sequence is too large", span));
     }
     Ok(Value::Str(text.repeat(count as usize)))
 }
@@ -1109,14 +1109,14 @@ fn repeat_list(
     items: &Rc<RefCell<Vec<Value>>>,
     count: i64,
     span: Span,
-) -> Result<Value, KiteError> {
+) -> Result<Value, LuffyError> {
     let borrowed = items.borrow();
     if count <= 0 || borrowed.is_empty() {
         return Ok(Value::list(Vec::new()));
     }
     let total = borrowed.len().saturating_mul(count as usize);
     if total > MAX_REPEAT_LEN {
-        return Err(KiteError::runtime("repeated sequence is too large", span));
+        return Err(LuffyError::runtime("repeated sequence is too large", span));
     }
     let mut out = Vec::with_capacity(total);
     for _ in 0..count {
@@ -1125,10 +1125,10 @@ fn repeat_list(
     Ok(Value::list(out))
 }
 
-fn int_pow(base: i64, exponent: i64, span: Span) -> Result<Value, KiteError> {
+fn int_pow(base: i64, exponent: i64, span: Span) -> Result<Value, LuffyError> {
     if exponent < 0 {
         if base == 0 {
-            return Err(KiteError::runtime(
+            return Err(LuffyError::runtime(
                 "zero cannot be raised to a negative power",
                 span,
             ));
@@ -1138,20 +1138,20 @@ fn int_pow(base: i64, exponent: i64, span: Span) -> Result<Value, KiteError> {
     if let Ok(exponent) = u32::try_from(exponent) {
         return match base.checked_pow(exponent) {
             Some(value) => Ok(Value::Int(value)),
-            None => Err(KiteError::runtime("integer overflow", span)),
+            None => Err(LuffyError::runtime("integer overflow", span)),
         };
     }
     match base {
         0 => Ok(Value::Int(0)),
         1 => Ok(Value::Int(1)),
         -1 => Ok(Value::Int(if exponent % 2 == 0 { 1 } else { -1 })),
-        _ => Err(KiteError::runtime("integer overflow", span)),
+        _ => Err(LuffyError::runtime("integer overflow", span)),
     }
 }
 
-fn float_pow(base: f64, exponent: f64, span: Span) -> Result<Value, KiteError> {
+fn float_pow(base: f64, exponent: f64, span: Span) -> Result<Value, LuffyError> {
     if base == 0.0 && exponent < 0.0 {
-        return Err(KiteError::runtime(
+        return Err(LuffyError::runtime(
             "zero cannot be raised to a negative power",
             span,
         ));
@@ -1159,22 +1159,22 @@ fn float_pow(base: f64, exponent: f64, span: Span) -> Result<Value, KiteError> {
     Ok(Value::Float(base.powf(exponent)))
 }
 
-fn float_to_int(value: f64, span: Span) -> Result<Value, KiteError> {
+fn float_to_int(value: f64, span: Span) -> Result<Value, LuffyError> {
     if value.is_nan() {
-        return Err(KiteError::runtime(
+        return Err(LuffyError::runtime(
             "cannot convert float NaN to integer",
             span,
         ));
     }
     if value.is_infinite() {
-        return Err(KiteError::runtime(
+        return Err(LuffyError::runtime(
             "cannot convert float infinity to integer",
             span,
         ));
     }
     let truncated = value.trunc();
     if truncated < i64::MIN as f64 || truncated >= i64::MAX as f64 {
-        return Err(KiteError::runtime("integer overflow", span));
+        return Err(LuffyError::runtime("integer overflow", span));
     }
     Ok(Value::Int(truncated as i64))
 }
@@ -1196,7 +1196,7 @@ fn range_len(start: i64, stop: i64, step: i64) -> i128 {
     }
 }
 
-fn compare(op: CompareOp, left: &Value, right: &Value, span: Span) -> Result<bool, KiteError> {
+fn compare(op: CompareOp, left: &Value, right: &Value, span: Span) -> Result<bool, LuffyError> {
     match op {
         CompareOp::Eq => Ok(left.equals(right)),
         CompareOp::NotEq => Ok(!left.equals(right)),
@@ -1214,14 +1214,14 @@ fn order(
     right: &Value,
     symbol: &str,
     span: Span,
-) -> Result<Option<Ordering>, KiteError> {
+) -> Result<Option<Ordering>, LuffyError> {
     match (left, right) {
         (Value::Int(a), Value::Int(b)) => Ok(Some(a.cmp(b))),
         (Value::Float(a), Value::Float(b)) => Ok(a.partial_cmp(b)),
         (Value::Int(a), Value::Float(b)) => Ok((*a as f64).partial_cmp(b)),
         (Value::Float(a), Value::Int(b)) => Ok(a.partial_cmp(&(*b as f64))),
         (Value::Str(a), Value::Str(b)) => Ok(Some(a.cmp(b))),
-        _ => Err(KiteError::runtime(
+        _ => Err(LuffyError::runtime(
             format!(
                 "'{symbol}' not supported between instances of '{}' and '{}'",
                 left.type_name(),
@@ -1232,12 +1232,12 @@ fn order(
     }
 }
 
-fn contains(container: &Value, item: &Value, span: Span) -> Result<bool, KiteError> {
+fn contains(container: &Value, item: &Value, span: Span) -> Result<bool, LuffyError> {
     match container {
         Value::List(items) => Ok(items.borrow().iter().any(|element| element.equals(item))),
         Value::Str(text) => match item {
             Value::Str(needle) => Ok(text.contains(needle.as_str())),
-            other => Err(KiteError::runtime(
+            other => Err(LuffyError::runtime(
                 format!(
                     "'in <string>' requires string as left operand, not {}",
                     other.type_name()
@@ -1245,21 +1245,21 @@ fn contains(container: &Value, item: &Value, span: Span) -> Result<bool, KiteErr
                 span,
             )),
         },
-        other => Err(KiteError::runtime(
+        other => Err(LuffyError::runtime(
             format!("argument of type '{}' is not iterable", other.type_name()),
             span,
         )),
     }
 }
 
-fn iterable_items(value: &Value, span: Span) -> Result<Vec<Value>, KiteError> {
+fn iterable_items(value: &Value, span: Span) -> Result<Vec<Value>, LuffyError> {
     match value {
         Value::List(items) => Ok(items.borrow().clone()),
         Value::Str(text) => Ok(text
             .chars()
             .map(|character| Value::Str(character.to_string()))
             .collect()),
-        other => Err(KiteError::runtime(
+        other => Err(LuffyError::runtime(
             format!("'{}' object is not iterable", other.type_name()),
             span,
         )),
@@ -1284,29 +1284,29 @@ fn list_index(
     items: &Rc<RefCell<Vec<Value>>>,
     key: &Value,
     span: Span,
-) -> Result<usize, KiteError> {
+) -> Result<usize, LuffyError> {
     match key {
         Value::Int(index) => {
             let len = items.borrow().len();
             resolve_index(*index, len)
-                .ok_or_else(|| KiteError::runtime("list index out of range", span))
+                .ok_or_else(|| LuffyError::runtime("list index out of range", span))
         }
-        other => Err(KiteError::runtime(
+        other => Err(LuffyError::runtime(
             format!("list indices must be integers, not '{}'", other.type_name()),
             span,
         )),
     }
 }
 
-fn string_index(text: &str, key: &Value, span: Span) -> Result<char, KiteError> {
+fn string_index(text: &str, key: &Value, span: Span) -> Result<char, LuffyError> {
     match key {
         Value::Int(index) => {
             let chars: Vec<char> = text.chars().collect();
             let position = resolve_index(*index, chars.len())
-                .ok_or_else(|| KiteError::runtime("string index out of range", span))?;
+                .ok_or_else(|| LuffyError::runtime("string index out of range", span))?;
             Ok(chars[position])
         }
-        other => Err(KiteError::runtime(
+        other => Err(LuffyError::runtime(
             format!(
                 "string indices must be integers, not '{}'",
                 other.type_name()
@@ -1316,14 +1316,14 @@ fn string_index(text: &str, key: &Value, span: Span) -> Result<char, KiteError> 
     }
 }
 
-fn index_value(container: &Value, key: &Value, span: Span) -> Result<Value, KiteError> {
+fn index_value(container: &Value, key: &Value, span: Span) -> Result<Value, LuffyError> {
     match container {
         Value::List(items) => {
             let position = list_index(items, key, span)?;
             Ok(items.borrow()[position].clone())
         }
         Value::Str(text) => string_index(text, key, span).map(|c| Value::Str(c.to_string())),
-        other => Err(KiteError::runtime(
+        other => Err(LuffyError::runtime(
             format!("'{}' object is not subscriptable", other.type_name()),
             span,
         )),
@@ -1335,7 +1335,7 @@ fn slice_bound(
     default: i64,
     len: i64,
     span: Span,
-) -> Result<i64, KiteError> {
+) -> Result<i64, LuffyError> {
     match value {
         None => Ok(default),
         Some(Value::Int(index)) => {
@@ -1346,7 +1346,7 @@ fn slice_bound(
             };
             Ok(index.clamp(0, len))
         }
-        Some(other) => Err(KiteError::runtime(
+        Some(other) => Err(LuffyError::runtime(
             format!(
                 "slice indices must be integers, not '{}'",
                 other.type_name()
@@ -1361,7 +1361,7 @@ fn slice_value(
     start: Option<&Value>,
     end: Option<&Value>,
     span: Span,
-) -> Result<Value, KiteError> {
+) -> Result<Value, LuffyError> {
     match container {
         Value::List(items) => {
             let items = items.borrow();
@@ -1379,7 +1379,7 @@ fn slice_value(
                 chars[from as usize..to as usize].iter().collect(),
             ))
         }
-        other => Err(KiteError::runtime(
+        other => Err(LuffyError::runtime(
             format!("'{}' object is not subscriptable", other.type_name()),
             span,
         )),
@@ -1391,13 +1391,13 @@ fn call_method(
     name: &str,
     args: EvaluatedArgs,
     span: Span,
-) -> Result<Value, KiteError> {
+) -> Result<Value, LuffyError> {
     let EvaluatedArgs {
         positional: args,
         keywords,
     } = args;
     if !keywords.is_empty() {
-        return Err(KiteError::runtime(
+        return Err(LuffyError::runtime(
             format!("method '{name}' does not accept keyword arguments"),
             span,
         ));
@@ -1405,7 +1405,7 @@ fn call_method(
     match receiver {
         Value::List(items) => call_list_method(items, name, &args, span),
         Value::Str(text) => call_str_method(text, name, &args, span),
-        other => Err(KiteError::runtime(
+        other => Err(LuffyError::runtime(
             format!("'{}' object has no attribute '{name}'", other.type_name()),
             span,
         )),
@@ -1417,7 +1417,7 @@ fn call_list_method(
     name: &str,
     args: &[Value],
     span: Span,
-) -> Result<Value, KiteError> {
+) -> Result<Value, LuffyError> {
     match name {
         "append" => {
             check_arg_count("method", name, args.len(), 1, 1, span)?;
@@ -1427,13 +1427,13 @@ fn call_list_method(
         "pop" => {
             check_arg_count("method", name, args.len(), 0, 1, span)?;
             if items.borrow().is_empty() {
-                return Err(KiteError::runtime("pop from empty list", span));
+                return Err(LuffyError::runtime("pop from empty list", span));
             }
             let index = match args.first() {
                 None => -1,
                 Some(Value::Int(index)) => *index,
                 Some(other) => {
-                    return Err(KiteError::runtime(
+                    return Err(LuffyError::runtime(
                         format!("list indices must be integers, not '{}'", other.type_name()),
                         span,
                     ));
@@ -1441,20 +1441,20 @@ fn call_list_method(
             };
             let len = items.borrow().len();
             let position = resolve_index(index, len)
-                .ok_or_else(|| KiteError::runtime("pop index out of range", span))?;
+                .ok_or_else(|| LuffyError::runtime("pop index out of range", span))?;
             Ok(items.borrow_mut().remove(position))
         }
-        _ => Err(KiteError::runtime(
+        _ => Err(LuffyError::runtime(
             format!("'list' object has no attribute '{name}'"),
             span,
         )),
     }
 }
 
-fn string_arg<'a>(method: &str, value: &'a Value, span: Span) -> Result<&'a str, KiteError> {
+fn string_arg<'a>(method: &str, value: &'a Value, span: Span) -> Result<&'a str, LuffyError> {
     match value {
         Value::Str(text) => Ok(text),
-        other => Err(KiteError::runtime(
+        other => Err(LuffyError::runtime(
             format!(
                 "method '{method}' expects a string argument, not '{}'",
                 other.type_name()
@@ -1464,7 +1464,12 @@ fn string_arg<'a>(method: &str, value: &'a Value, span: Span) -> Result<&'a str,
     }
 }
 
-fn call_str_method(text: &str, name: &str, args: &[Value], span: Span) -> Result<Value, KiteError> {
+fn call_str_method(
+    text: &str,
+    name: &str,
+    args: &[Value],
+    span: Span,
+) -> Result<Value, LuffyError> {
     match name {
         "upper" => {
             check_arg_count("method", name, args.len(), 0, 0, span)?;
@@ -1487,14 +1492,14 @@ fn call_str_method(text: &str, name: &str, args: &[Value], span: Span) -> Result
                     .collect(),
                 Some(Value::Str(separator)) => {
                     if separator.is_empty() {
-                        return Err(KiteError::runtime("empty separator", span));
+                        return Err(LuffyError::runtime("empty separator", span));
                     }
                     text.split(separator.as_str())
                         .map(|part| Value::Str(part.to_string()))
                         .collect()
                 }
                 Some(other) => {
-                    return Err(KiteError::runtime(
+                    return Err(LuffyError::runtime(
                         format!(
                             "method '{name}' expects a string argument, not '{}'",
                             other.type_name()
@@ -1508,7 +1513,7 @@ fn call_str_method(text: &str, name: &str, args: &[Value], span: Span) -> Result
         "join" => {
             check_arg_count("method", name, args.len(), 1, 1, span)?;
             let Value::List(items) = &args[0] else {
-                return Err(KiteError::runtime(
+                return Err(LuffyError::runtime(
                     format!(
                         "method 'join' expects a list of strings, not '{}'",
                         args[0].type_name()
@@ -1522,7 +1527,7 @@ fn call_str_method(text: &str, name: &str, args: &[Value], span: Span) -> Result
                 match item {
                     Value::Str(piece) => pieces.push(piece.clone()),
                     other => {
-                        return Err(KiteError::runtime(
+                        return Err(LuffyError::runtime(
                             format!(
                                 "sequence item {index}: expected str instance, {} found",
                                 other.type_name()
@@ -1550,7 +1555,7 @@ fn call_str_method(text: &str, name: &str, args: &[Value], span: Span) -> Result
             let suffix = string_arg(name, &args[0], span)?;
             Ok(Value::Bool(text.ends_with(suffix)))
         }
-        _ => Err(KiteError::runtime(
+        _ => Err(LuffyError::runtime(
             format!("'str' object has no attribute '{name}'"),
             span,
         )),
@@ -1573,9 +1578,9 @@ fn truncate_chars(text: &str, limit: usize) -> String {
     text.chars().take(limit).collect()
 }
 
-fn format_spec(value: &Value, spec: &str, span: Span) -> Result<String, KiteError> {
+fn format_spec(value: &Value, spec: &str, span: Span) -> Result<String, LuffyError> {
     let chars: Vec<char> = spec.chars().collect();
-    let invalid = || KiteError::runtime(format!("invalid format spec '{spec}'"), span);
+    let invalid = || LuffyError::runtime(format!("invalid format spec '{spec}'"), span);
     let mut index = 0;
     let mut align = None;
     if let Some(&c) = chars.first()
@@ -1604,7 +1609,7 @@ fn format_spec(value: &Value, spec: &str, span: Span) -> Result<String, KiteErro
     let text = match ty {
         None => {
             if precision.is_some() && !matches!(value, Value::Str(_)) {
-                return Err(KiteError::runtime(
+                return Err(LuffyError::runtime(
                     format!(
                         "format spec '{spec}' needs a type code (for example 'f') when precision is given"
                     ),
@@ -1629,7 +1634,7 @@ fn format_spec(value: &Value, spec: &str, span: Span) -> Result<String, KiteErro
             Value::Bool(true) => "1".to_string(),
             Value::Bool(false) => "0".to_string(),
             other => {
-                return Err(KiteError::runtime(
+                return Err(LuffyError::runtime(
                     format!(
                         "unknown format code 'd' for object of type '{}'",
                         other.type_name()
@@ -1641,7 +1646,7 @@ fn format_spec(value: &Value, spec: &str, span: Span) -> Result<String, KiteErro
         Some('f') => match numeric(value) {
             Some(number) => format!("{:.*}", precision.unwrap_or(6), number),
             None => {
-                return Err(KiteError::runtime(
+                return Err(LuffyError::runtime(
                     format!(
                         "unknown format code 'f' for object of type '{}'",
                         value.type_name()
@@ -1651,7 +1656,7 @@ fn format_spec(value: &Value, spec: &str, span: Span) -> Result<String, KiteErro
             }
         },
         Some(other) => {
-            return Err(KiteError::runtime(
+            return Err(LuffyError::runtime(
                 format!(
                     "unknown format code '{other}' for object of type '{}'",
                     value.type_name()
@@ -1690,7 +1695,7 @@ mod tests {
         }
     }
 
-    fn run_err(source: &str) -> KiteError {
+    fn run_err(source: &str) -> LuffyError {
         match run(source) {
             Ok(output) => panic!("expected an error, but the program printed {output:?}"),
             Err(err) => err,
@@ -1794,7 +1799,7 @@ print(--3)
     #[test]
     fn strings_and_fstrings() {
         let source = "\
-name = \"kite\"
+name = \"luffy\"
 print(\"hello, \" + name + \"!\")
 print(\"ab\" * 3, 3 * \"ab\")
 print(len(\"héllo\"))
@@ -1807,16 +1812,16 @@ print(f\"{'hello':.3}|{name:s}|{7:d}\")
 print(f\"{{literal}} and {name}\")
 ";
         let expected = "\
-hello, kite!
+hello, luffy!
 ababab ababab
 5
-kite has 4 letters
-  kite|kite  | kite |
+luffy has 5 letters
+ luffy|luffy |luffy |
    42|42   | 42  |
 3.14|3.0|2.500000| 7.00|
   2.5  |
-hel|kite|7
-{literal} and kite
+hel|luffy|7
+{literal} and luffy
 ";
         assert_eq!(run_ok(source), expected);
     }
@@ -1824,31 +1829,31 @@ hel|kite|7
     #[test]
     fn string_indexing_slicing_and_methods() {
         let source = "\
-s = \"kite\"
+s = \"luffy\"
 print(s[0], s[-1])
 print(s[1:3], s[:2], s[2:])
 print(s[-2:], s[5:], len(s[3:1]))
 t = \"  Hello, World  \"
 print(t.strip())
 print(t.strip().lower())
-print(\"kite\".upper(), \"ABC\".lower())
+print(\"luffy\".upper(), \"ABC\".lower())
 print(\"a,b,,c\".split(\",\"))
 print(\"a b  c\".split())
 print(\"-\".join([\"a\", \"b\", \"c\"]))
-print(\"kite\".replace(\"k\", \"b\"))
-print(\"kite\".startswith(\"ki\"), \"kite\".endswith(\"te\"), \"kite\".startswith(\"x\"))
+print(\"luffy\".replace(\"f\", \"b\"))
+print(\"luffy\".startswith(\"lu\"), \"luffy\".endswith(\"fy\"), \"luffy\".startswith(\"x\"))
 ";
         let expected = "\
-k e
-it ki te
-te  0
+l y
+uf lu ffy
+fy  0
 Hello, World
 hello, world
-KITE abc
+LUFFY abc
 ['a', 'b', '', 'c']
 ['a', 'b', 'c']
 a-b-c
-bite
+lubby
 True True False
 ";
         assert_eq!(run_ok(source), expected);
@@ -2125,9 +2130,9 @@ print([n for n in [1, 2]] + [9])
 def greet(name, greeting=\"hello\", punctuation=\"!\"):
     return greeting + \", \" + name + punctuation
 
-print(greet(\"kite\"))
-print(greet(\"kite\", \"hi\"))
-print(greet(\"kite\", punctuation=\"?\"))
+print(greet(\"luffy\"))
+print(greet(\"luffy\", \"hi\"))
+print(greet(\"luffy\", punctuation=\"?\"))
 print(greet(greeting=\"yo\", name=\"world\"))
 
 factor = 2
@@ -2164,9 +2169,9 @@ def no_return(value):
 print(no_return(5))
 ";
         let expected = "\
-hello, kite!
-hi, kite!
-hello, kite?
+hello, luffy!
+hi, luffy!
+hello, luffy?
 yo, world!
 6 12
 120

@@ -9,6 +9,6 @@ def is_palindrome(text):
     cleaned = text.lower().replace(" ", "")
     return cleaned == reverse(cleaned)
 
-for phrase in ["level", "Racecar", "never odd or even", "kite"]:
+for phrase in ["level", "Racecar", "never odd or even", "luffy"]:
     print(phrase, "->", is_palindrome(phrase))
 print(reverse("stressed"))

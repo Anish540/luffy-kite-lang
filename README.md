@@ -1,8 +1,8 @@
-# Kite (working name)
+# Luffy (working name)
 
 A small Python-like language for building and training LLMs on low-spec PCs.
 Work in progress: the compiler and runtime are written in Rust, tensors come from
-[Burn](https://burn.dev) (pinned to `0.22.1`), and `kite run` uses a tree-walking
+[Burn](https://burn.dev) (pinned to `0.22.1`), and `luffy run` uses a tree-walking
 interpreter. An LLVM release compiler is planned after 1.0.
 
 ## Status
@@ -10,23 +10,23 @@ interpreter. An LLVM release compiler is planned after 1.0.
 | Phase | Scope | State |
 | --- | --- | --- |
 | 1 | Tiny character-level GPT prototype in plain Burn (train + generate, CUDA backend) | Done |
-| 2 | Lexer, parser, interpreter, clear error messages, `kite run FILE`, 50 example programs | Done |
+| 2 | Lexer, parser, interpreter, clear error messages, `luffy run FILE`, 50 example programs | Done |
 | 3+ | See the project plan: LLM language features, training integration, packaging | Not started |
 
 ## Quick start
 
 Requirements: a recent Rust toolchain (edition 2024; developed on Rust 1.100.1).
 The default build enables Burn's `cuda` and `flex` features, so CUDA with
-`libdevice` is needed for training on a GPU; running Kite programs does not need a GPU.
+`libdevice` is needed for training on a GPU; running Luffy programs does not need a GPU.
 
 ```sh
 cargo build --release
 
-# Run a Kite program
-./target/release/kite run tests/programs/15_fizzbuzz.kite
+# Run a Luffy program
+./target/release/luffy run tests/programs/15_fizzbuzz.luffy
 
 # Train the phase 1 prototype language model (defaults shown by --help)
-./target/release/kite train --steps 3000 --batch 32 --block 128 --dim 128 \
+./target/release/luffy train --steps 3000 --batch 32 --block 128 --dim 128 \
     --heads 4 --layers 4 --lr 0.001 --seed 1337 --sample 400 \
     --data data/tinyshakespeare.txt --device auto
 ```
@@ -37,7 +37,7 @@ committed; pass `--data PATH` to use any plain-text corpus.
 ## Running a program
 
 ```text
-kite run FILE
+luffy run FILE
 ```
 
 Program output goes to stdout. On an error the output already printed is kept on
@@ -55,7 +55,7 @@ source position, the offending line, and a caret underlining the span.
 
 ## The language
 
-Kite looks like a small subset of Python: indentation-based blocks (4 spaces per
+Luffy looks like a small subset of Python: indentation-based blocks (4 spaces per
 level), `#` comments, and dynamic types.
 
 ```python
@@ -139,7 +139,7 @@ tensor/LLM-specific language features (those arrive in later phases).
 
 ```text
 src/
-  main.rs            CLI: `kite run FILE` and `kite train [OPTIONS]`
+  main.rs            CLI: `luffy run FILE` and `luffy train [OPTIONS]`
   lib.rs             library crate root
   rng.rs             small seeded PRNG used by the phase 1 model
   data.rs            character dataset and batching
@@ -155,9 +155,9 @@ src/
     error.rs         spans, error kinds, source-snippet rendering
 tests/
   char_lm.rs         phase 1 model tests
-  cli.rs             CLI tests for `kite run`, errors and help
+  cli.rs             CLI tests for `luffy run`, errors and help
   programs.rs        phase 2 acceptance harness for the 50 example programs
-  programs/          50 `NN_name.kite` programs plus matching `.out` files
+  programs/          50 `NN_name.luffy` programs plus matching `.out` files
 ```
 
 ## Tests
@@ -172,10 +172,10 @@ cargo test
   interpreter, errors, RNG, data), 2 model tests, 8 CLI tests and 51
   program-suite tests (the 50 example programs plus a check that every file in
   `tests/programs/` is listed and has an `.out` file).
-- The 50 programs in `tests/programs/` double as examples: each `.kite` file has
+- The 50 programs in `tests/programs/` double as examples: each `.luffy` file has
   an expected `.out` file, and `tests/programs.rs` asserts the interpreter prints
   exactly that. Run one by hand with
-  `cargo run -- run tests/programs/41_caesar_cipher.kite`.
+  `cargo run -- run tests/programs/41_caesar_cipher.luffy`.
 - Tests intentionally use only the std library and the pinned Burn version; no
   Python or PyTorch is needed to run them.
 
@@ -183,5 +183,5 @@ cargo test
 
 - Burn is pinned in `Cargo.toml` (`burn = { version = "0.22.1", features = ["cuda", "flex"] }`)
   and `Cargo.lock` pins `llvm-sys` to `231.0.5`; avoid bumping these casually.
-- `kite build` / AOT compilation, LLM-specific APIs and packaging are later phases
-  of the plan; today the entry points are `kite run` and `kite train`.
+- `luffy build` / AOT compilation, LLM-specific APIs and packaging are later phases
+  of the plan; today the entry points are `luffy run` and `luffy train`.

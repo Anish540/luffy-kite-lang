@@ -20,19 +20,18 @@ CubeCL, and Flex for CPU. `Cargo.lock` also pins `llvm-sys` to `231.0.5`.
 the Rust standard library and Burn; no Python is needed to run them.
 **Reason:** Master prompt says PyTorch is never a runtime dependency.
 
-## 2026-12-25 — Name and file extension (open)
+## 2026-12-25 — Name and file extension
 
-**Choice:** Existing code and docs use "Kite": crate and binary `kite`, file
-extension `.kite`, tests in `tests/programs/*.kite`.
-**Conflict:** Master prompt uses "Luffy": binary `luffy`, file extension
-`.luffy`. Renaming touches many files and is a decision for the human.
-**Status:** Open; waiting for the human to confirm the rename.
+**Choice:** The project is named "Luffy". The crate and binary are `luffy`,
+the file extension is `.luffy`, and tests live in `tests/programs/*.luffy`.
+**Reason:** The master prompt fixes the name as Luffy. The human approved the
+rename from the earlier working name, approved by the human.
 
 ## 2026-12-25 — What the existing code covers
 
 **Choice:** Keep the existing prototype and interpreter. The prototype trains
 a character-level GPT in Burn (`src/model.rs`, `src/train.rs`, `src/data.rs`)
-and `kite train` trains and samples it. `kite run` runs `.kite` programs.
+and `luffy train` trains and samples it. `luffy run` runs `.luffy` programs.
 **Gap:** No checkpoint save/reload exists yet, so the Phase 1 exit test is not
 fully met. Phase 2 error messages have no suggested one-line fix yet, and the
 tutorial lessons and tester sessions do not exist.

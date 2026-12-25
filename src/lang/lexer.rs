@@ -1,4 +1,4 @@
-use crate::lang::error::{KiteError, Span};
+use crate::lang::error::{LuffyError, Span};
 
 /// A token together with its position in the source text.
 #[derive(Debug, Clone, PartialEq)]
@@ -7,7 +7,7 @@ pub struct Token {
     pub span: Span,
 }
 
-/// Every lexical unit of Kite, including layout tokens (`Newline`, `Indent`, `Dedent`).
+/// Every lexical unit of Luffy, including layout tokens (`Newline`, `Indent`, `Dedent`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum TokenKind {
     Int(i64),
@@ -80,11 +80,11 @@ pub enum FStringPart {
     },
 }
 
-/// Turn Kite source text into a flat token stream ending with `Eof`.
+/// Turn Luffy source text into a flat token stream ending with `Eof`.
 ///
 /// Layout rules follow Python: indentation opens blocks (`Indent`/`Dedent`),
 /// logical lines end with `Newline`, and newlines inside `()`, `[]` or `{}` are ignored.
-pub fn lex(source: &str) -> Result<Vec<Token>, KiteError> {
+pub fn lex(source: &str) -> Result<Vec<Token>, LuffyError> {
     Lexer::new(source).run()
 }
 
@@ -124,7 +124,7 @@ impl Lexer {
         }
     }
 
-    fn run(mut self) -> Result<Vec<Token>, KiteError> {
+    fn run(mut self) -> Result<Vec<Token>, LuffyError> {
         while self.pos < self.chars.len() {
             if self.at_line_start && self.brackets.is_empty() && self.begin_line()? {
                 break;
@@ -147,7 +147,7 @@ impl Lexer {
 
         if let Some((open, span)) = self.brackets.last().copied() {
             let close = matching_close(open);
-            return Err(KiteError::lex(
+            return Err(LuffyError::lex(
                 format!("unclosed '{open}' (missing '{close}')"),
                 span,
             ));
@@ -233,7 +233,7 @@ impl Lexer {
 
     /// Handle the indentation at the start of a logical line, skipping blank and
     /// comment-only lines. Returns `Ok(true)` when the end of the file is reached.
-    fn begin_line(&mut self) -> Result<bool, KiteError> {
+    fn begin_line(&mut self) -> Result<bool, LuffyError> {
         loop {
             let indent_start = self.column;
             while let Some(c) = self.peek() {
@@ -242,7 +242,7 @@ impl Lexer {
                         self.advance();
                     }
                     '\t' => {
-                        return Err(KiteError::lex(
+                        return Err(LuffyError::lex(
                             "tab character in indentation (use spaces)",
                             self.here(),
                         ));
@@ -280,7 +280,7 @@ impl Lexer {
                             self.emit(TokenKind::Dedent, span);
                         }
                         if *self.indents.last().expect("indent stack is never empty") != width {
-                            return Err(KiteError::lex(
+                            return Err(LuffyError::lex(
                                 "unindent does not match any outer indentation level",
                                 span,
                             ));
@@ -293,7 +293,7 @@ impl Lexer {
         }
     }
 
-    fn token(&mut self, c: char) -> Result<(), KiteError> {
+    fn token(&mut self, c: char) -> Result<(), LuffyError> {
         if c.is_alphabetic() || c == '_' {
             return self.lex_ident();
         }
@@ -322,7 +322,7 @@ impl Lexer {
                 match self.brackets.pop() {
                     Some((open, _)) if open == expected_open => {}
                     Some((open, open_span)) => {
-                        return Err(KiteError::lex(
+                        return Err(LuffyError::lex(
                             format!(
                                 "closing '{c}' does not match opening '{open}' on line {}",
                                 open_span.line
@@ -331,7 +331,7 @@ impl Lexer {
                         ));
                     }
                     None => {
-                        return Err(KiteError::lex(format!("unmatched closing '{c}'"), span));
+                        return Err(LuffyError::lex(format!("unmatched closing '{c}'"), span));
                     }
                 }
                 let kind = if c == ')' {
@@ -411,7 +411,7 @@ impl Lexer {
                 if self.eat('=') {
                     TokenKind::NotEqual
                 } else {
-                    return Err(KiteError::lex(
+                    return Err(LuffyError::lex(
                         "unexpected character '!' (use '!=' for not equal)",
                         Span::new(line, column, 1),
                     ));
@@ -446,7 +446,7 @@ impl Lexer {
                 TokenKind::Dot
             }
             other => {
-                return Err(KiteError::lex(
+                return Err(LuffyError::lex(
                     format!("unexpected character '{other}'"),
                     Span::new(line, column, 1),
                 ));
@@ -456,7 +456,7 @@ impl Lexer {
         Ok(())
     }
 
-    fn lex_ident(&mut self) -> Result<(), KiteError> {
+    fn lex_ident(&mut self) -> Result<(), LuffyError> {
         let (line, column) = (self.line, self.column);
         if matches!(self.peek(), Some('f' | 'F')) && matches!(self.peek_n(1), Some('"' | '\'')) {
             return self.lex_fstring(line, column);
@@ -494,7 +494,7 @@ impl Lexer {
         Ok(())
     }
 
-    fn lex_number(&mut self) -> Result<(), KiteError> {
+    fn lex_number(&mut self) -> Result<(), LuffyError> {
         let (line, column) = (self.line, self.column);
         let mut text = String::new();
         while let Some(c) = self.peek() {
@@ -547,7 +547,7 @@ impl Lexer {
         if let Some(c) = self.peek()
             && (c.is_alphabetic() || c == '_')
         {
-            return Err(KiteError::lex(
+            return Err(LuffyError::lex(
                 format!("invalid number literal (unexpected '{c}' after digits)"),
                 Span::new(line, column, self.column + 1 - column),
             ));
@@ -557,7 +557,7 @@ impl Lexer {
             match text.parse::<f64>() {
                 Ok(value) => TokenKind::Float(value),
                 Err(_) => {
-                    return Err(KiteError::lex(
+                    return Err(LuffyError::lex(
                         format!("invalid float literal '{text}'"),
                         span,
                     ));
@@ -567,7 +567,7 @@ impl Lexer {
             match text.parse::<i64>() {
                 Ok(value) => TokenKind::Int(value),
                 Err(_) => {
-                    return Err(KiteError::lex(
+                    return Err(LuffyError::lex(
                         format!("integer literal '{text}' is too large (max {})", i64::MAX),
                         span,
                     ));
@@ -578,12 +578,12 @@ impl Lexer {
         Ok(())
     }
 
-    fn lex_string(&mut self, quote: char) -> Result<(), KiteError> {
+    fn lex_string(&mut self, quote: char) -> Result<(), LuffyError> {
         let (line, column) = (self.line, self.column);
         let start = self.here();
         self.advance();
         if self.peek() == Some(quote) && self.peek_n(1) == Some(quote) {
-            return Err(KiteError::lex(
+            return Err(LuffyError::lex(
                 "triple-quoted strings are not supported yet",
                 start,
             ));
@@ -592,7 +592,7 @@ impl Lexer {
         loop {
             match self.peek() {
                 None | Some('\n') => {
-                    return Err(KiteError::lex(
+                    return Err(LuffyError::lex(
                         "unterminated string literal (missing closing quote)",
                         start,
                     ));
@@ -613,10 +613,10 @@ impl Lexer {
     }
 
     /// Consume one escape sequence starting at the backslash. Unknown escapes are kept verbatim.
-    fn read_escape(&mut self, out: &mut String, start: Span) -> Result<(), KiteError> {
+    fn read_escape(&mut self, out: &mut String, start: Span) -> Result<(), LuffyError> {
         self.advance();
         match self.advance() {
-            None | Some('\n') => Err(KiteError::lex(
+            None | Some('\n') => Err(LuffyError::lex(
                 "unterminated string literal (line ends after backslash)",
                 start,
             )),
@@ -656,13 +656,13 @@ impl Lexer {
         }
     }
 
-    fn lex_fstring(&mut self, line: usize, column: usize) -> Result<(), KiteError> {
+    fn lex_fstring(&mut self, line: usize, column: usize) -> Result<(), LuffyError> {
         let start = Span::new(line, column, 1);
         let quote = self.peek_n(1).expect("caller checked the opening quote");
         self.advance();
         self.advance();
         if self.peek() == Some(quote) && self.peek_n(1) == Some(quote) {
-            return Err(KiteError::lex(
+            return Err(LuffyError::lex(
                 "triple-quoted strings are not supported yet",
                 start,
             ));
@@ -676,13 +676,13 @@ impl Lexer {
         &mut self,
         quote: char,
         start: Span,
-    ) -> Result<Vec<FStringPart>, KiteError> {
+    ) -> Result<Vec<FStringPart>, LuffyError> {
         let mut parts = Vec::new();
         let mut literal = String::new();
         loop {
             match self.peek() {
                 None | Some('\n') => {
-                    return Err(KiteError::lex(
+                    return Err(LuffyError::lex(
                         "unterminated f-string (missing closing quote)",
                         start,
                     ));
@@ -710,7 +710,7 @@ impl Lexer {
                     parts.push(self.read_fstring_expr(start)?);
                 }
                 Some('}') => {
-                    return Err(KiteError::lex(
+                    return Err(LuffyError::lex(
                         "single '}' is not allowed in f-string (use '}}' for a literal brace)",
                         self.here(),
                     ));
@@ -728,7 +728,7 @@ impl Lexer {
     }
 
     /// Scan `{expression[:spec]}` after the opening `{` has been consumed.
-    fn read_fstring_expr(&mut self, fstring_start: Span) -> Result<FStringPart, KiteError> {
+    fn read_fstring_expr(&mut self, fstring_start: Span) -> Result<FStringPart, LuffyError> {
         let start_line = self.line;
         let start_column = self.column;
         let brace_span = Span::new(start_line, start_column.saturating_sub(1), 1);
@@ -738,7 +738,7 @@ impl Lexer {
 
         loop {
             let Some(c) = self.peek() else {
-                return Err(KiteError::lex(
+                return Err(LuffyError::lex(
                     "unterminated f-string expression (missing '}')",
                     fstring_start,
                 ));
@@ -751,13 +751,13 @@ impl Lexer {
                         break;
                     }
                     '{' => {
-                        return Err(KiteError::lex(
+                        return Err(LuffyError::lex(
                             "nested replacement fields in format specs are not supported",
                             self.here(),
                         ));
                     }
                     '\n' => {
-                        return Err(KiteError::lex(
+                        return Err(LuffyError::lex(
                             "newline inside f-string expression is not supported",
                             brace_span,
                         ));
@@ -772,7 +772,7 @@ impl Lexer {
 
             match c {
                 '\n' => {
-                    return Err(KiteError::lex(
+                    return Err(LuffyError::lex(
                         "newline inside f-string expression is not supported",
                         brace_span,
                     ));
@@ -784,7 +784,7 @@ impl Lexer {
                     loop {
                         match self.peek() {
                             None | Some('\n') => {
-                                return Err(KiteError::lex(
+                                return Err(LuffyError::lex(
                                     "unterminated string inside f-string expression (or missing '}')",
                                     brace_span,
                                 ));
@@ -795,7 +795,7 @@ impl Lexer {
                                 match self.advance() {
                                     Some(escaped) => expr.push(escaped),
                                     None => {
-                                        return Err(KiteError::lex(
+                                        return Err(LuffyError::lex(
                                             "unterminated string inside f-string expression (or missing '}')",
                                             brace_span,
                                         ));
@@ -821,14 +821,14 @@ impl Lexer {
                 }
                 ')' | ']' => {
                     let Some(open) = stack.pop() else {
-                        return Err(KiteError::lex(
+                        return Err(LuffyError::lex(
                             format!("unmatched '{c}' in f-string expression"),
                             self.here(),
                         ));
                     };
                     let expected = matching_close(open);
                     if expected != c {
-                        return Err(KiteError::lex(
+                        return Err(LuffyError::lex(
                             format!("expected '{expected}' before '{c}'"),
                             self.here(),
                         ));
@@ -840,7 +840,7 @@ impl Lexer {
                     if let Some(open) = stack.pop() {
                         if open != '{' {
                             let expected = matching_close(open);
-                            return Err(KiteError::lex(
+                            return Err(LuffyError::lex(
                                 format!("expected '{expected}' before '}}'"),
                                 self.here(),
                             ));
@@ -864,7 +864,7 @@ impl Lexer {
         }
 
         if expr.trim().is_empty() {
-            return Err(KiteError::lex("empty expression in f-string", brace_span));
+            return Err(LuffyError::lex("empty expression in f-string", brace_span));
         }
         let len = expr.chars().count().max(1);
         let span = Span::new(start_line, start_column, len);
@@ -889,7 +889,7 @@ mod tests {
         lex_ok(source).into_iter().map(|token| token.kind).collect()
     }
 
-    fn lex_err(source: &str) -> KiteError {
+    fn lex_err(source: &str) -> LuffyError {
         match lex(source) {
             Ok(tokens) => panic!("expected a lex error, got {tokens:?}"),
             Err(err) => err,

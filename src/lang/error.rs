@@ -32,15 +32,15 @@ impl ErrorKind {
     }
 }
 
-/// An error in Kite source code, always tied to a source location.
+/// An error in Luffy source code, always tied to a source location.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct KiteError {
+pub struct LuffyError {
     pub kind: ErrorKind,
     pub message: String,
     pub span: Span,
 }
 
-impl KiteError {
+impl LuffyError {
     pub fn new(kind: ErrorKind, message: impl Into<String>, span: Span) -> Self {
         Self {
             kind,
@@ -76,7 +76,7 @@ impl KiteError {
     }
 }
 
-impl fmt::Display for KiteError {
+impl fmt::Display for LuffyError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
@@ -89,7 +89,7 @@ impl fmt::Display for KiteError {
     }
 }
 
-impl std::error::Error for KiteError {}
+impl std::error::Error for LuffyError {}
 
 #[cfg(test)]
 mod tests {
@@ -97,7 +97,7 @@ mod tests {
 
     #[test]
     fn display_is_a_single_header_line() {
-        let err = KiteError::syntax("expected ':'", Span::new(3, 9, 1));
+        let err = LuffyError::syntax("expected ':'", Span::new(3, 9, 1));
         assert_eq!(
             err.to_string(),
             "syntax error: expected ':' (line 3, column 9)"
@@ -107,7 +107,7 @@ mod tests {
     #[test]
     fn render_adds_source_line_and_caret() {
         let source = "x = 1\nprint(@)\n";
-        let err = KiteError::lex("unexpected character '@'", Span::new(2, 7, 1));
+        let err = LuffyError::lex("unexpected character '@'", Span::new(2, 7, 1));
         let expected = "\
 lex error: unexpected character '@' (line 2, column 7)
   |
@@ -119,7 +119,7 @@ lex error: unexpected character '@' (line 2, column 7)
     #[test]
     fn render_keeps_two_digit_line_numbers_aligned() {
         let source = "\n\n\n\n\n\n\n\n\nprint(@)\n";
-        let err = KiteError::lex("unexpected character '@'", Span::new(10, 7, 1));
+        let err = LuffyError::lex("unexpected character '@'", Span::new(10, 7, 1));
         let text = err.render(source);
         assert!(
             text.contains("\n   |\n10 | print(@)\n   |       ^"),
@@ -130,15 +130,15 @@ lex error: unexpected character '@' (line 2, column 7)
     #[test]
     fn render_handles_multi_character_spans_and_missing_lines() {
         let source = "abc";
-        let err = KiteError::syntax("bad name", Span::new(1, 1, 3));
+        let err = LuffyError::syntax("bad name", Span::new(1, 1, 3));
         assert!(err.render(source).ends_with("1 | abc\n  | ^^^"));
-        let err = KiteError::runtime("boom", Span::new(9, 1, 1));
+        let err = LuffyError::runtime("boom", Span::new(9, 1, 1));
         assert_eq!(err.render(source), "runtime error: boom (line 9, column 1)");
     }
 
     #[test]
     fn render_expands_tabs() {
-        let err = KiteError::lex("bad", Span::new(1, 2, 1));
+        let err = LuffyError::lex("bad", Span::new(1, 2, 1));
         let text = err.render("\tx");
         assert!(
             text.contains("1 |     x") && text.contains("  |  ^"),
