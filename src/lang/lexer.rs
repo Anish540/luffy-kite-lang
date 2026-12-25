@@ -85,7 +85,9 @@ pub enum FStringPart {
 /// Layout rules follow Python: indentation opens blocks (`Indent`/`Dedent`),
 /// logical lines end with `Newline`, and newlines inside `()`, `[]` or `{}` are ignored.
 pub fn lex(source: &str) -> Result<Vec<Token>, LuffyError> {
-    Lexer::new(source).run()
+    Lexer::new(source)
+        .run()
+        .map_err(LuffyError::with_default_suggestion)
 }
 
 struct Lexer {

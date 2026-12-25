@@ -38,6 +38,7 @@ pub struct LuffyError {
     pub kind: ErrorKind,
     pub message: String,
     pub span: Span,
+    pub suggestion: Option<String>,
 }
 
 impl LuffyError {
@@ -46,6 +47,7 @@ impl LuffyError {
             kind,
             message: message.into(),
             span,
+            suggestion: None,
         }
     }
 
@@ -61,18 +63,91 @@ impl LuffyError {
         Self::new(ErrorKind::Runtime, message, span)
     }
 
-    /// Full message with the offending source line and a caret pointing at the span.
+    /// Replace the suggestion line at the end of the rendered message.
+    /// When `suggestion` is set, `render` appends one fix line after the caret.
+    pub fn with_suggestion(mut self, suggestion: impl Into<String>) -> Self {
+        self.suggestion = Some(suggestion.into());
+        self
+    }
+
+    /// Attach a one-line fix when the error does not have one yet.
+    /// Language entry points call this so every user-facing error has all three parts.
+    pub fn with_default_suggestion(self) -> Self {
+        if self.suggestion.is_some() {
+            return self;
+        }
+        let fix = default_suggestion(self.kind, &self.message);
+        self.with_suggestion(fix)
+    }
+
+    /// Full message with the offending source line, a caret pointing at the span,
+    /// and an optional one-line fix.
     pub fn render(&self, source: &str) -> String {
         let header = self.to_string();
         let Some(line_text) = source.lines().nth(self.span.line.saturating_sub(1)) else {
-            return header;
+            let extra = match &self.suggestion {
+                Some(s) => format!("\nfix: {s}"),
+                None => String::new(),
+            };
+            return format!("{header}{extra}");
         };
         let line_number = self.span.line.to_string();
         let pad = " ".repeat(line_number.len());
         let line_text = line_text.replace('\t', "    ");
         let caret_indent = " ".repeat(self.span.column.saturating_sub(1));
         let carets = "^".repeat(self.span.len.max(1));
-        format!("{header}\n{pad} |\n{line_number} | {line_text}\n{pad} | {caret_indent}{carets}")
+        let body = format!(
+            "{header}\n{pad} |\n{line_number} | {line_text}\n{pad} | {caret_indent}{carets}"
+        );
+        match &self.suggestion {
+            Some(s) => format!("{body}\nfix: {s}"),
+            None => body,
+        }
+    }
+}
+
+fn default_suggestion(kind: ErrorKind, message: &str) -> &'static str {
+    let lower = message.to_ascii_lowercase();
+    if lower.contains("is not defined") {
+        "Define the name before you use it: it has no value yet"
+    } else if lower.contains("expected ':'") {
+        "Add ':' at the end of the line"
+    } else if lower.contains("indent") {
+        "Fix the indentation. Move the indented block"
+    } else if lower.contains("unclosed")
+        || lower.contains("unmatched")
+        || lower.contains("does not match opening")
+        || lower.contains("expected ')'")
+        || lower.contains("expected ']'")
+        || lower.contains("expected '}'")
+    {
+        "Pair every '(' with a ')'"
+    } else if lower.contains("unexpected character") {
+        "Delete or replace the unknown character"
+    } else if lower.contains("unsupported operand types")
+        || lower.contains("cannot combine")
+        || lower.contains("must be integers")
+    {
+        "Convert the values to the same type first"
+    } else if lower.contains("not callable") {
+        "Use a function call where the left side is a function name"
+    } else if lower.contains("expects") && lower.contains("argument") {
+        "Check the function's required arguments"
+    } else if lower.contains("out of range") {
+        "Use a valid index between 0 and len(text)-1"
+    } else if lower.contains("division by zero")
+        || lower.contains("modulo by zero")
+        || lower.contains("overflow")
+        || lower.contains("negative power")
+        || lower.contains("must not be zero")
+    {
+        "Avoid the exact value that causes the problem"
+    } else {
+        match kind {
+            ErrorKind::Lex => "Check the quotes, brackets, and characters near this spot",
+            ErrorKind::Syntax => "Check the statement's spelling, colons, and indentation",
+            ErrorKind::Runtime => "Check the names and values used on this line",
+        }
     }
 }
 
@@ -143,6 +218,44 @@ lex error: unexpected character '@' (line 2, column 7)
         assert!(
             text.contains("1 |     x") && text.contains("  |  ^"),
             "{text}"
+        );
+    }
+
+    #[test]
+    fn render_with_suggestion_appends_a_fix_line_after_the_caret() {
+        let source = "print(@)\n";
+        let err = LuffyError::lex("unexpected character '@'", Span::new(1, 7, 1))
+            .with_suggestion("delete or replace the unknown character");
+        assert_eq!(
+            err.render(source),
+            "\
+lex error: unexpected character '@' (line 1, column 7)
+  |
+1 | print(@)
+  |       ^\nfix: delete or replace the unknown character"
+        );
+    }
+
+    #[test]
+    fn render_with_suggestion_still_works_when_the_source_line_is_missing() {
+        let err = LuffyError::runtime("boom", Span::new(9, 1, 1))
+            .with_suggestion("avoid the value that causes the problem");
+        assert_eq!(
+            err.render("short"),
+            "runtime error: boom (line 9, column 1)\nfix: avoid the value that causes the problem"
+        );
+    }
+
+    #[test]
+    fn render_with_suggestion_matches_the_ten_error_format() {
+        // Same 3-part shape as the golden error tests:
+        //   header -> offending line + caret -> one-line fix
+        let source = "1 + \"hi\"\n";
+        let err = LuffyError::runtime("cannot add an int and a string", Span::new(1, 5, 4))
+            .with_suggestion("convert the values to the same type first");
+        assert!(
+            err.render(source)
+                .ends_with("fix: convert the values to the same type first")
         );
     }
 }

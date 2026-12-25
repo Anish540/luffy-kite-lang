@@ -85,6 +85,7 @@ lex error: unexpected character '@' (line 1, column 7)
   |
 1 | print(@)
   |       ^
+fix: Delete or replace the unknown character
 "
     );
 }

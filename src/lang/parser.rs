@@ -6,7 +6,9 @@ use crate::lang::lexer::{self, FStringPart as LexFStringPart, Token, TokenKind};
 pub fn parse(source: &str) -> Result<Program, LuffyError> {
     let tokens = lexer::lex(source)?;
     let mut parser = Parser::new(tokens);
-    parser.parse_program()
+    parser
+        .parse_program()
+        .map_err(LuffyError::with_default_suggestion)
 }
 
 struct Parser {

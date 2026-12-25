@@ -20,7 +20,9 @@ const BUILTIN_NAMES: &[&str] = &[
 pub fn run(source: &str) -> Result<String, LuffyError> {
     let program = parser::parse(source)?;
     let mut interpreter = Interpreter::new();
-    interpreter.execute(&program)?;
+    interpreter
+        .execute(&program)
+        .map_err(LuffyError::with_default_suggestion)?;
     Ok(interpreter.output)
 }
 
