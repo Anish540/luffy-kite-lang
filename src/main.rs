@@ -239,7 +239,7 @@ fn run_program(mut args: impl Iterator<Item = String>) -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
-            eprintln!("{}", err.render(&source));
+            eprintln!("{}", err.with_default_suggestion().render(&source));
             ExitCode::FAILURE
         }
     }

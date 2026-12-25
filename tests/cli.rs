@@ -51,6 +51,7 @@ runtime error: division by zero (line 2, column 7)
   |
 2 | print(1 / 0)
   |       ^^^^^
+fix: Avoid the exact value that causes the problem
 "
     );
 }
