@@ -1,10 +1,12 @@
 use std::ops::Range;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use burn::grad_clipping::GradientClippingConfig;
 use burn::nn::loss::{CrossEntropyLoss, CrossEntropyLossConfig};
-use burn::optim::{AdamWConfig, GradientsParams};
+use burn::optim::{AdamWConfig, GradientsParams, ModuleOptimizer};
 use burn::prelude::*;
+use burn::store::ModuleRecord;
 use burn::tensor::Int;
 use burn::tensor::activation::softmax;
 
@@ -23,6 +25,12 @@ pub struct TrainConfig {
     pub log_every: usize,
     pub eval_every: usize,
     pub eval_batches: usize,
+    /// Folder for checkpoints. `None` turns saving off.
+    pub checkpoint_dir: Option<PathBuf>,
+    /// Save a checkpoint after every N steps. `0` turns saving off.
+    pub checkpoint_every: usize,
+    /// Load model and optimizer state from this folder before training.
+    pub resume_from: Option<PathBuf>,
 }
 
 impl Default for TrainConfig {
@@ -37,8 +45,54 @@ impl Default for TrainConfig {
             log_every: 50,
             eval_every: 250,
             eval_batches: 4,
+            checkpoint_dir: Some(PathBuf::from("checkpoints")),
+            checkpoint_every: 500,
+            resume_from: None,
         }
     }
+}
+
+pub const MODEL_CHECKPOINT_FILE: &str = "model.bpk";
+pub const OPTIMIZER_CHECKPOINT_FILE: &str = "optimizer.bpk";
+
+/// Save the model weights and the optimizer state as burnpack files in `dir`.
+pub fn save_checkpoint(
+    model: &TinyGpt,
+    optimizer: &ModuleOptimizer,
+    dir: &Path,
+) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|err| {
+        format!(
+            "could not create checkpoint folder '{}': {err}",
+            dir.display()
+        )
+    })?;
+    model
+        .clone()
+        .into_record()
+        .save(dir.join(MODEL_CHECKPOINT_FILE))
+        .map_err(|err| format!("could not save model checkpoint: {err}"))?;
+    optimizer
+        .save(dir.join(OPTIMIZER_CHECKPOINT_FILE))
+        .map_err(|err| format!("could not save optimizer checkpoint: {err}"))?;
+    Ok(())
+}
+
+/// Load the model weights and the optimizer state from `dir`.
+pub fn load_checkpoint(
+    model: TinyGpt,
+    optimizer: ModuleOptimizer,
+    dir: &Path,
+) -> Result<(TinyGpt, ModuleOptimizer), String> {
+    let record = ModuleRecord::load(dir.join(MODEL_CHECKPOINT_FILE))
+        .map_err(|err| format!("could not read model checkpoint: {err}"))?;
+    let model = model
+        .try_load_record(record)
+        .map_err(|err| format!("could not apply model checkpoint: {err}"))?;
+    let optimizer = optimizer
+        .load(dir.join(OPTIMIZER_CHECKPOINT_FILE))
+        .map_err(|err| format!("could not read optimizer checkpoint: {err}"))?;
+    Ok((model, optimizer))
 }
 
 #[derive(Debug, Default)]
@@ -94,7 +148,7 @@ pub fn train(
     data: &CharData,
     config: &TrainConfig,
     device: &Device,
-) -> (TinyGpt, TrainHistory) {
+) -> Result<(TinyGpt, TrainHistory), String> {
     assert_eq!(
         model.vocab_size(),
         data.vocab_size(),
@@ -106,6 +160,10 @@ pub fn train(
         .with_weight_decay(config.weight_decay)
         .with_grad_clipping(Some(GradientClippingConfig::Norm(config.grad_clip)))
         .init();
+    if let Some(dir) = &config.resume_from {
+        (model, optimizer) = load_checkpoint(model, optimizer, dir)?;
+        println!("resumed from checkpoint in {}", dir.display());
+    }
     let loss_fn = CrossEntropyLossConfig::new().init(&train_device);
     let mut rng = Rng::new(config.seed ^ 0x5EED);
     let mut history = TrainHistory::default();
@@ -134,6 +192,17 @@ pub fn train(
         let grads = GradientsParams::from_grads(loss.backward(), &model);
         model = optimizer.step(config.learning_rate, model, grads);
 
+        if let Some(dir) = &config.checkpoint_dir
+            && config.checkpoint_every > 0
+            && step % config.checkpoint_every == 0
+        {
+            save_checkpoint(&model, &optimizer, dir)?;
+            println!(
+                "step {step:>6}/{total}  saved checkpoint to {}",
+                dir.display()
+            );
+        }
+
         let is_eval = config.eval_every > 0 && (step % config.eval_every == 0 || step == total);
         if is_eval {
             let value = evaluate(
@@ -149,7 +218,7 @@ pub fn train(
         }
     }
     history.elapsed = started.elapsed();
-    (model, history)
+    Ok((model, history))
 }
 
 fn sample_from_probs(probs: &[f32], rng: &mut Rng) -> usize {

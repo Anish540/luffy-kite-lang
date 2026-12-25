@@ -29,6 +29,9 @@ OPTIONS:
     --lr F           Learning rate (default: 0.001)
     --seed N         Random seed (default: 1337)
     --sample N       Characters to generate after training (default: 400)
+    --checkpoint-dir DIR  Folder for checkpoints (default: checkpoints)
+    --save-every N   Save a checkpoint every N steps; 0 turns saving off (default: 500)
+    --resume DIR     Load model and optimizer state from DIR, then keep training
     -h, --help       Show this help
 ";
 
@@ -44,6 +47,9 @@ struct Args {
     lr: f64,
     seed: u64,
     sample: usize,
+    checkpoint_dir: String,
+    save_every: usize,
+    resume: Option<String>,
 }
 
 impl Default for Args {
@@ -60,6 +66,9 @@ impl Default for Args {
             lr: 1e-3,
             seed: 1337,
             sample: 400,
+            checkpoint_dir: "checkpoints".to_string(),
+            save_every: 500,
+            resume: None,
         }
     }
 }
@@ -89,6 +98,11 @@ fn parse_train_args(mut it: impl Iterator<Item = String>) -> Result<Args, String
             "--lr" => args.lr = parse_flag(&next_value(&mut it, "--lr")?, "--lr")?,
             "--seed" => args.seed = parse_flag(&next_value(&mut it, "--seed")?, "--seed")?,
             "--sample" => args.sample = parse_flag(&next_value(&mut it, "--sample")?, "--sample")?,
+            "--checkpoint-dir" => args.checkpoint_dir = next_value(&mut it, "--checkpoint-dir")?,
+            "--save-every" => {
+                args.save_every = parse_flag(&next_value(&mut it, "--save-every")?, "--save-every")?
+            }
+            "--resume" => args.resume = Some(next_value(&mut it, "--resume")?),
             other => return Err(format!("unknown option '{other}' (try --help)")),
         }
     }
@@ -142,9 +156,16 @@ fn run_training(args: Args) -> Result<(), String> {
         batch_size: args.batch,
         learning_rate: args.lr,
         seed: args.seed,
+        checkpoint_dir: if args.save_every == 0 {
+            None
+        } else {
+            Some(std::path::PathBuf::from(&args.checkpoint_dir))
+        },
+        checkpoint_every: args.save_every,
+        resume_from: args.resume.as_deref().map(std::path::PathBuf::from),
         ..TrainConfig::default()
     };
-    let (model, history) = train(model, &data, &config, &device);
+    let (model, history) = train(model, &data, &config, &device)?;
 
     let first = history.train_losses.first().map_or(f32::NAN, |e| e.1);
     let last = history.train_losses.last().map_or(f32::NAN, |e| e.1);

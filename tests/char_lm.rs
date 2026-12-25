@@ -32,9 +32,14 @@ fn loss_falls_on_tiny_text() {
         log_every: 1,
         eval_every: 0,
         eval_batches: 1,
+        checkpoint_dir: None,
+        checkpoint_every: 0,
+        resume_from: None,
     };
 
-    let (_model, history) = train(model, &data, &config, &device);
+    let Ok((_model, history)) = train(model, &data, &config, &device) else {
+        panic!("training on toy text should not fail");
+    };
     let first = history.train_losses.first().expect("first loss").1;
     let last = history.train_losses.last().expect("last loss").1;
     assert!(
