@@ -18,6 +18,12 @@ pub enum StmtKind {
         target: AssignTarget,
         value: Expr,
     },
+    AnnAssign {
+        target: String,
+        target_span: Span,
+        annotation: TypeExpr,
+        value: Expr,
+    },
     AugAssign {
         target: AssignTarget,
         op: BinOp,
@@ -41,6 +47,7 @@ pub enum StmtKind {
         name: String,
         name_span: Span,
         params: Vec<Param>,
+        return_type: Option<TypeExpr>,
         body: Vec<Stmt>,
     },
     Return {
@@ -68,7 +75,32 @@ pub enum AssignTarget {
 pub struct Param {
     pub name: String,
     pub span: Span,
+    pub annotation: Option<TypeExpr>,
     pub default: Option<Expr>,
+}
+
+/// Optional type or tensor-shape annotation such as `int`, `list[str]`, or `Float[batch, time]`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TypeExpr {
+    Named {
+        name: String,
+        span: Span,
+    },
+    List {
+        element: Box<TypeExpr>,
+        span: Span,
+    },
+    Tensor {
+        dtype: String,
+        dims: Vec<ShapeDim>,
+        span: Span,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ShapeDim {
+    Const(usize),
+    Sym(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]

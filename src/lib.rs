@@ -4,3 +4,4 @@ pub mod model;
 pub mod rng;
 pub mod tensor;
 pub mod train;
+pub mod types;

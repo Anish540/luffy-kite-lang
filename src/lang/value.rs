@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use crate::lang::ast::Stmt;
 use crate::lang::env::Env;
+use crate::tensor::{FloatTensor, GradStore, IntTensor};
 
 /// A runtime value in Luffy.
 #[derive(Debug, Clone)]
@@ -13,6 +14,9 @@ pub enum Value {
     Float(f64),
     Str(String),
     List(Rc<RefCell<Vec<Value>>>),
+    FloatTensor(Rc<FloatTensor>),
+    IntTensor(Rc<IntTensor>),
+    GradStore(Rc<GradStore>),
     Function(Rc<Function>),
 }
 
@@ -48,6 +52,9 @@ impl Value {
             Value::Float(_) => "float",
             Value::Str(_) => "str",
             Value::List(_) => "list",
+            Value::FloatTensor(_) => "FloatTensor",
+            Value::IntTensor(_) => "IntTensor",
+            Value::GradStore(_) => "GradStore",
             Value::Function(_) => "function",
         }
     }
@@ -61,6 +68,7 @@ impl Value {
             Value::Float(value) => *value != 0.0,
             Value::Str(text) => !text.is_empty(),
             Value::List(items) => !items.borrow().is_empty(),
+            Value::FloatTensor(_) | Value::IntTensor(_) | Value::GradStore(_) => true,
             Value::Function(_) => true,
         }
     }
@@ -94,6 +102,9 @@ impl Value {
                 out.push(']');
                 out
             }
+            Value::FloatTensor(t) => format!("FloatTensor(shape={:?})", t.shape()),
+            Value::IntTensor(t) => format!("IntTensor(shape={:?})", t.shape()),
+            Value::GradStore(_) => "<GradStore>".to_string(),
             Value::Function(function) => format!("<function {}>", function.name),
         }
     }
@@ -117,6 +128,9 @@ impl Value {
                 a.len() == b.len() && a.iter().zip(b.iter()).all(|(x, y)| x.equals(y))
             }
             (Value::Function(a), Value::Function(b)) => Rc::ptr_eq(a, b),
+            (Value::FloatTensor(a), Value::FloatTensor(b)) => Rc::ptr_eq(a, b),
+            (Value::IntTensor(a), Value::IntTensor(b)) => Rc::ptr_eq(a, b),
+            (Value::GradStore(a), Value::GradStore(b)) => Rc::ptr_eq(a, b),
             _ => false,
         }
     }

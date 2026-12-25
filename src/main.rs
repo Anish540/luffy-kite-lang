@@ -232,6 +232,10 @@ fn run_program(mut args: impl Iterator<Item = String>) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    if let Err(err) = luffy::types::check_compile_time(&program) {
+        eprintln!("{}", err.with_default_suggestion().render(&source));
+        return ExitCode::FAILURE;
+    }
     let mut interpreter = Interpreter::new();
     let result = interpreter.execute(&program);
     print!("{}", interpreter.output());

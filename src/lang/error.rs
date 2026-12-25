@@ -19,6 +19,7 @@ impl Span {
 pub enum ErrorKind {
     Lex,
     Syntax,
+    Type,
     Runtime,
 }
 
@@ -27,6 +28,7 @@ impl ErrorKind {
         match self {
             ErrorKind::Lex => "lex",
             ErrorKind::Syntax => "syntax",
+            ErrorKind::Type => "type",
             ErrorKind::Runtime => "runtime",
         }
     }
@@ -57,6 +59,10 @@ impl LuffyError {
 
     pub fn syntax(message: impl Into<String>, span: Span) -> Self {
         Self::new(ErrorKind::Syntax, message, span)
+    }
+
+    pub fn type_err(message: impl Into<String>, span: Span) -> Self {
+        Self::new(ErrorKind::Type, message, span)
     }
 
     pub fn runtime(message: impl Into<String>, span: Span) -> Self {
@@ -135,6 +141,14 @@ fn default_suggestion(kind: ErrorKind, message: &str) -> &'static str {
         "Check the function's required arguments"
     } else if lower.contains("out of range") {
         "Use a valid index between 0 and len(text)-1"
+    } else if lower.contains("matmul") && lower.contains("mismatch") {
+        "Match the inner dimensions of the two matrices: [M, K] and [K, N]"
+    } else if lower.contains("shape mismatch") || lower.contains("rank mismatch") {
+        "Reshape or match the tensor dimensions before combining them"
+    } else if lower.contains("annotation") || lower.contains("return type") {
+        "Update the value or the type annotation so both shapes and types match"
+    } else if lower.contains("backward()") {
+        "Reduce the loss to a scalar tensor (for example with .sum() or cross_entropy) before calling backward()"
     } else if lower.contains("division by zero")
         || lower.contains("modulo by zero")
         || lower.contains("overflow")
@@ -146,6 +160,7 @@ fn default_suggestion(kind: ErrorKind, message: &str) -> &'static str {
         match kind {
             ErrorKind::Lex => "Check the quotes, brackets, and characters near this spot",
             ErrorKind::Syntax => "Check the statement's spelling, colons, and indentation",
+            ErrorKind::Type => "Check that the value types and tensor shapes match",
             ErrorKind::Runtime => "Check the names and values used on this line",
         }
     }

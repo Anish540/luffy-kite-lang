@@ -62,6 +62,7 @@ pub enum TokenKind {
     Comma,
     Colon,
     Dot,
+    Arrow,
 
     Newline,
     Indent,
@@ -358,7 +359,9 @@ impl Lexer {
             }
             '-' => {
                 self.advance();
-                if self.eat('=') {
+                if self.eat('>') {
+                    TokenKind::Arrow
+                } else if self.eat('=') {
                     TokenKind::MinusAssign
                 } else {
                     TokenKind::Minus

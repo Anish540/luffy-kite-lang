@@ -1,0 +1,24 @@
+# Phase 3 benchmark workload (50 forward+backward steps on [8, 16, 64] -> [128, 64])
+w = ones([64, 64], requires_grad=True)
+ids = int_tensor([[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]])
+gamma = ones([64], requires_grad=True)
+beta = zeros([64], requires_grad=True)
+proj = ones([64, 64], requires_grad=True)
+targets = int_tensor([0 for _ in range(128)])
+
+for step in range(50):
+    emb = embedding(w, ids)
+    normed = layer_norm(emb, gamma, beta, 1e-5)
+    flat = normed.reshape([128, 64])
+    logits = matmul(flat, proj)
+    loss = cross_entropy(logits, targets)
+    grads = loss.backward()
+
+print("done", grads.grad(proj).shape())

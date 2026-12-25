@@ -7,18 +7,46 @@ use crate::lang::env::{self, Env};
 use crate::lang::error::{LuffyError, Span};
 use crate::lang::parser;
 use crate::lang::value::{Function, FunctionParam, Value};
+use crate::tensor::{FloatTensor, GradStore, IntTensor, TensorDevice, TensorError};
 
 const MAX_RECURSION_DEPTH: usize = 100;
 const MAX_RANGE_LEN: i64 = 10_000_000;
 const MAX_REPEAT_LEN: usize = 100_000_000;
 
 const BUILTIN_NAMES: &[&str] = &[
-    "print", "len", "range", "str", "int", "float", "bool", "abs", "min", "max", "sum",
+    "print",
+    "len",
+    "range",
+    "str",
+    "int",
+    "float",
+    "bool",
+    "abs",
+    "min",
+    "max",
+    "sum",
+    "mean",
+    "tensor",
+    "int_tensor",
+    "zeros",
+    "ones",
+    "matmul",
+    "add",
+    "softmax",
+    "layer_norm",
+    "embedding",
+    "cross_entropy",
+    "backward",
+    "grad",
+    "reshape",
+    "shape",
+    "tolist",
 ];
 
 /// Run Luffy source text from start to finish and return everything it printed.
 pub fn run(source: &str) -> Result<String, LuffyError> {
     let program = parser::parse(source)?;
+    crate::types::check_compile_time(&program).map_err(LuffyError::with_default_suggestion)?;
     let mut interpreter = Interpreter::new();
     interpreter
         .execute(&program)
@@ -87,6 +115,11 @@ impl Interpreter {
             }
             StmtKind::Assign { target, value } => {
                 self.exec_assign(target, value, env)?;
+                Ok(Flow::Normal)
+            }
+            StmtKind::AnnAssign { target, value, .. } => {
+                let evaluated = self.eval(value, env)?;
+                env::assign(env, target.clone(), evaluated);
                 Ok(Flow::Normal)
             }
             StmtKind::AugAssign { target, op, value } => {
@@ -621,6 +654,9 @@ impl Interpreter {
         args: EvaluatedArgs,
         span: Span,
     ) -> Result<Value, LuffyError> {
+        if is_tensor_builtin(name) {
+            return call_tensor_builtin(name, args, span);
+        }
         let EvaluatedArgs {
             positional: args,
             keywords,
@@ -790,6 +826,15 @@ impl Interpreter {
             }
             "sum" => {
                 check_arg_count("function", name, args.len(), 1, 2, span)?;
+                if let Value::FloatTensor(t) = &args[0] {
+                    if args.len() != 1 {
+                        return Err(LuffyError::runtime(
+                            "sum() on a FloatTensor takes only 1 argument",
+                            span,
+                        ));
+                    }
+                    return Ok(Value::FloatTensor(Rc::new(t.sum())));
+                }
                 let items = iterable_items(&args[0], span)?;
                 let mut total = if args.len() == 2 {
                     args[1].clone()
@@ -1001,6 +1046,10 @@ fn binary_op(op: BinOp, left: &Value, right: &Value, span: Span) -> Result<Value
                 let mut items = a.borrow().clone();
                 items.extend(b.borrow().iter().cloned());
                 Ok(Value::list(items))
+            }
+            (Value::FloatTensor(a), Value::FloatTensor(b)) => {
+                let out = a.add(b).map_err(|err| tensor_to_luffy_error(err, span))?;
+                Ok(Value::FloatTensor(Rc::new(out)))
             }
             _ => unsupported("+", left, right, span),
         },
@@ -1407,8 +1456,726 @@ fn call_method(
     match receiver {
         Value::List(items) => call_list_method(items, name, &args, span),
         Value::Str(text) => call_str_method(text, name, &args, span),
+        Value::FloatTensor(t) => call_float_tensor_method(t, name, &args, span),
+        Value::IntTensor(t) => call_int_tensor_method(t, name, &args, span),
+        Value::GradStore(g) => call_grad_store_method(g, name, &args, span),
         other => Err(LuffyError::runtime(
             format!("'{}' object has no attribute '{name}'", other.type_name()),
+            span,
+        )),
+    }
+}
+
+fn is_tensor_builtin(name: &str) -> bool {
+    matches!(
+        name,
+        "mean"
+            | "tensor"
+            | "int_tensor"
+            | "zeros"
+            | "ones"
+            | "matmul"
+            | "add"
+            | "softmax"
+            | "layer_norm"
+            | "embedding"
+            | "cross_entropy"
+            | "backward"
+            | "grad"
+            | "reshape"
+            | "shape"
+            | "tolist"
+    )
+}
+
+fn tensor_to_luffy_error(err: TensorError, span: Span) -> LuffyError {
+    LuffyError::runtime(err.message, span).with_suggestion(err.fix)
+}
+
+fn expect_float_tensor(value: &Value, op: &str, span: Span) -> Result<Rc<FloatTensor>, LuffyError> {
+    match value {
+        Value::FloatTensor(t) => Ok(Rc::clone(t)),
+        other => Err(LuffyError::runtime(
+            format!("{op} expects a FloatTensor, got '{}'", other.type_name()),
+            span,
+        )),
+    }
+}
+
+fn expect_int_tensor(value: &Value, op: &str, span: Span) -> Result<Rc<IntTensor>, LuffyError> {
+    match value {
+        Value::IntTensor(t) => Ok(Rc::clone(t)),
+        other => Err(LuffyError::runtime(
+            format!("{op} expects an IntTensor, got '{}'", other.type_name()),
+            span,
+        )),
+    }
+}
+
+fn expect_grad_store(value: &Value, op: &str, span: Span) -> Result<Rc<GradStore>, LuffyError> {
+    match value {
+        Value::GradStore(g) => Ok(Rc::clone(g)),
+        other => Err(LuffyError::runtime(
+            format!("{op} expects a GradStore, got '{}'", other.type_name()),
+            span,
+        )),
+    }
+}
+
+fn resolve_named_args(
+    args: EvaluatedArgs,
+    param_names: &[&str],
+    op: &str,
+    span: Span,
+) -> Result<Vec<Option<Value>>, LuffyError> {
+    if args.positional.len() > param_names.len() {
+        return Err(LuffyError::runtime(
+            format!(
+                "function '{op}' takes at most {} arguments, got {}",
+                param_names.len(),
+                args.positional.len()
+            ),
+            span,
+        ));
+    }
+    let mut slots: Vec<Option<Value>> = vec![None; param_names.len()];
+    for (idx, val) in args.positional.into_iter().enumerate() {
+        slots[idx] = Some(val);
+    }
+    for (kw, val, kw_span) in args.keywords {
+        let Some(idx) = param_names.iter().position(|&p| p == kw) else {
+            return Err(LuffyError::runtime(
+                format!("function '{op}' got an unexpected keyword argument '{kw}'"),
+                kw_span,
+            ));
+        };
+        if slots[idx].is_some() {
+            return Err(LuffyError::runtime(
+                format!("function '{op}' got multiple values for argument '{kw}'"),
+                kw_span,
+            ));
+        }
+        slots[idx] = Some(val);
+    }
+    Ok(slots)
+}
+
+fn extract_bool_opt(
+    slot: Option<Value>,
+    default: bool,
+    name: &str,
+    span: Span,
+) -> Result<bool, LuffyError> {
+    match slot {
+        None => Ok(default),
+        Some(Value::Bool(b)) => Ok(b),
+        Some(other) => Err(LuffyError::runtime(
+            format!("'{name}' must be a bool, got '{}'", other.type_name()),
+            span,
+        )),
+    }
+}
+
+fn extract_shape_vec(value: &Value, op: &str, span: Span) -> Result<Vec<usize>, LuffyError> {
+    let Value::List(items) = value else {
+        return Err(LuffyError::runtime(
+            format!(
+                "{op} expects a shape list of positive integers, got '{}'",
+                value.type_name()
+            ),
+            span,
+        ));
+    };
+    let items = items.borrow();
+    if items.is_empty() {
+        return Err(LuffyError::runtime(
+            format!("{op} shape list cannot be empty"),
+            span,
+        ));
+    }
+    let mut shape = Vec::with_capacity(items.len());
+    for item in items.iter() {
+        match item {
+            Value::Int(n) if *n > 0 => shape.push(*n as usize),
+            Value::Int(n) => {
+                return Err(LuffyError::runtime(
+                    format!("{op} dimensions must be positive, got {n}"),
+                    span,
+                ));
+            }
+            other => {
+                return Err(LuffyError::runtime(
+                    format!(
+                        "{op} shape dimensions must be integers, got '{}'",
+                        other.type_name()
+                    ),
+                    span,
+                ));
+            }
+        }
+    }
+    Ok(shape)
+}
+
+fn extract_float_nested(value: &Value, span: Span) -> Result<(Vec<f32>, Vec<usize>), LuffyError> {
+    let Value::List(items) = value else {
+        return Err(LuffyError::runtime(
+            format!(
+                "tensor() expects a nested list of numbers, got '{}'",
+                value.type_name()
+            ),
+            span,
+        ));
+    };
+    let items = items.borrow();
+    if items.is_empty() {
+        return Err(LuffyError::runtime("tensor() data cannot be empty", span));
+    }
+    if let Value::List(_) = &items[0] {
+        let mut flat = Vec::new();
+        let mut sub_shape: Option<Vec<usize>> = None;
+        for item in items.iter() {
+            let (sub_data, s) = extract_float_nested(item, span)?;
+            match &sub_shape {
+                None => sub_shape = Some(s),
+                Some(expected) if *expected != s => {
+                    return Err(LuffyError::runtime(
+                        "tensor() data has inconsistent inner list lengths",
+                        span,
+                    ));
+                }
+                _ => {}
+            }
+            flat.extend(sub_data);
+        }
+        let mut shape = vec![items.len()];
+        shape.extend(sub_shape.unwrap_or_default());
+        Ok((flat, shape))
+    } else {
+        let mut flat = Vec::with_capacity(items.len());
+        for item in items.iter() {
+            match numeric(item) {
+                Some(v) => flat.push(v as f32),
+                None => {
+                    return Err(LuffyError::runtime(
+                        format!(
+                            "tensor() elements must be numbers, got '{}'",
+                            item.type_name()
+                        ),
+                        span,
+                    ));
+                }
+            }
+        }
+        Ok((flat, vec![items.len()]))
+    }
+}
+
+fn extract_int_nested(value: &Value, span: Span) -> Result<(Vec<i32>, Vec<usize>), LuffyError> {
+    let Value::List(items) = value else {
+        return Err(LuffyError::runtime(
+            format!(
+                "int_tensor() expects a nested list of ints, got '{}'",
+                value.type_name()
+            ),
+            span,
+        ));
+    };
+    let items = items.borrow();
+    if items.is_empty() {
+        return Err(LuffyError::runtime(
+            "int_tensor() data cannot be empty",
+            span,
+        ));
+    }
+    if let Value::List(_) = &items[0] {
+        let mut flat = Vec::new();
+        let mut sub_shape: Option<Vec<usize>> = None;
+        for item in items.iter() {
+            let (sub_data, s) = extract_int_nested(item, span)?;
+            match &sub_shape {
+                None => sub_shape = Some(s),
+                Some(expected) if *expected != s => {
+                    return Err(LuffyError::runtime(
+                        "int_tensor() data has inconsistent inner list lengths",
+                        span,
+                    ));
+                }
+                _ => {}
+            }
+            flat.extend(sub_data);
+        }
+        let mut shape = vec![items.len()];
+        shape.extend(sub_shape.unwrap_or_default());
+        Ok((flat, shape))
+    } else {
+        let mut flat = Vec::with_capacity(items.len());
+        for item in items.iter() {
+            match item {
+                Value::Int(v) => {
+                    let v32 = i32::try_from(*v).map_err(|_| {
+                        LuffyError::runtime("int_tensor() integer out of i32 range", span)
+                    })?;
+                    flat.push(v32);
+                }
+                other => {
+                    return Err(LuffyError::runtime(
+                        format!(
+                            "int_tensor() elements must be integers, got '{}'",
+                            other.type_name()
+                        ),
+                        span,
+                    ));
+                }
+            }
+        }
+        Ok((flat, vec![items.len()]))
+    }
+}
+
+fn float_tensor_tolist(t: &FloatTensor, span: Span) -> Result<Value, LuffyError> {
+    let flat = t.to_vec().map_err(|err| tensor_to_luffy_error(err, span))?;
+    let shape = t.shape();
+    fn nest(slice: &[f32], shape: &[usize]) -> Value {
+        if shape.len() == 1 {
+            Value::list(slice.iter().map(|&v| Value::Float(f64::from(v))).collect())
+        } else {
+            let stride: usize = shape[1..].iter().product();
+            Value::list(
+                slice
+                    .chunks(stride)
+                    .map(|chunk| nest(chunk, &shape[1..]))
+                    .collect(),
+            )
+        }
+    }
+    Ok(nest(&flat, &shape))
+}
+
+fn int_tensor_tolist(t: &IntTensor, span: Span) -> Result<Value, LuffyError> {
+    let flat = t.to_vec().map_err(|err| tensor_to_luffy_error(err, span))?;
+    let shape = t.shape();
+    fn nest(slice: &[i32], shape: &[usize]) -> Value {
+        if shape.len() == 1 {
+            Value::list(slice.iter().map(|&v| Value::Int(i64::from(v))).collect())
+        } else {
+            let stride: usize = shape[1..].iter().product();
+            Value::list(
+                slice
+                    .chunks(stride)
+                    .map(|chunk| nest(chunk, &shape[1..]))
+                    .collect(),
+            )
+        }
+    }
+    Ok(nest(&flat, &shape))
+}
+
+fn call_tensor_builtin(name: &str, args: EvaluatedArgs, span: Span) -> Result<Value, LuffyError> {
+    let dev = TensorDevice::cpu_autodiff();
+    match name {
+        "tensor" => {
+            let slots = resolve_named_args(args, &["data", "requires_grad"], name, span)?;
+            let data_val = slots[0].as_ref().ok_or_else(|| {
+                LuffyError::runtime("function 'tensor' expects 1 argument, got 0", span)
+            })?;
+            let req_grad = extract_bool_opt(slots[1].clone(), false, "requires_grad", span)?;
+            let (data, shape) = extract_float_nested(data_val, span)?;
+            let t = FloatTensor::from_f32(data, &shape, req_grad, &dev)
+                .map_err(|err| tensor_to_luffy_error(err, span))?;
+            Ok(Value::FloatTensor(Rc::new(t)))
+        }
+        "int_tensor" => {
+            let slots = resolve_named_args(args, &["data"], name, span)?;
+            let data_val = slots[0].as_ref().ok_or_else(|| {
+                LuffyError::runtime("function 'int_tensor' expects 1 argument, got 0", span)
+            })?;
+            let (data, shape) = extract_int_nested(data_val, span)?;
+            let t = IntTensor::from_i32(data, &shape, &dev)
+                .map_err(|err| tensor_to_luffy_error(err, span))?;
+            Ok(Value::IntTensor(Rc::new(t)))
+        }
+        "zeros" | "ones" => {
+            let slots = resolve_named_args(args, &["shape", "requires_grad"], name, span)?;
+            let shape_val = slots[0].as_ref().ok_or_else(|| {
+                LuffyError::runtime(format!("function '{name}' expects 1 argument, got 0"), span)
+            })?;
+            let shape = extract_shape_vec(shape_val, name, span)?;
+            let req_grad = extract_bool_opt(slots[1].clone(), false, "requires_grad", span)?;
+            let t = if name == "zeros" {
+                FloatTensor::zeros(&shape, req_grad, &dev)
+            } else {
+                FloatTensor::ones(&shape, req_grad, &dev)
+            }
+            .map_err(|err| tensor_to_luffy_error(err, span))?;
+            Ok(Value::FloatTensor(Rc::new(t)))
+        }
+        "matmul" => {
+            let slots = resolve_named_args(args, &["a", "b"], name, span)?;
+            let a = expect_float_tensor(
+                slots[0].as_ref().ok_or_else(|| {
+                    LuffyError::runtime("function 'matmul' expects 2 arguments, got 0", span)
+                })?,
+                "matmul()",
+                span,
+            )?;
+            let b = expect_float_tensor(
+                slots[1].as_ref().ok_or_else(|| {
+                    LuffyError::runtime("function 'matmul' expects 2 arguments, got 1", span)
+                })?,
+                "matmul()",
+                span,
+            )?;
+            let out = a
+                .matmul(&b)
+                .map_err(|err| tensor_to_luffy_error(err, span))?;
+            Ok(Value::FloatTensor(Rc::new(out)))
+        }
+        "add" => {
+            let slots = resolve_named_args(args, &["a", "b"], name, span)?;
+            let a = expect_float_tensor(
+                slots[0].as_ref().ok_or_else(|| {
+                    LuffyError::runtime("function 'add' expects 2 arguments, got 0", span)
+                })?,
+                "add()",
+                span,
+            )?;
+            let b = expect_float_tensor(
+                slots[1].as_ref().ok_or_else(|| {
+                    LuffyError::runtime("function 'add' expects 2 arguments, got 1", span)
+                })?,
+                "add()",
+                span,
+            )?;
+            let out = a.add(&b).map_err(|err| tensor_to_luffy_error(err, span))?;
+            Ok(Value::FloatTensor(Rc::new(out)))
+        }
+        "softmax" => {
+            let slots = resolve_named_args(args, &["x", "dim"], name, span)?;
+            let x = expect_float_tensor(
+                slots[0].as_ref().ok_or_else(|| {
+                    LuffyError::runtime("function 'softmax' expects at least 1 argument", span)
+                })?,
+                "softmax()",
+                span,
+            )?;
+            let dim = match &slots[1] {
+                None => -1isize,
+                Some(Value::Int(d)) => isize::try_from(*d)
+                    .map_err(|_| LuffyError::runtime("softmax() dim out of range", span))?,
+                Some(other) => {
+                    return Err(LuffyError::runtime(
+                        format!("softmax() dim must be an int, got '{}'", other.type_name()),
+                        span,
+                    ));
+                }
+            };
+            let out = x
+                .softmax(dim)
+                .map_err(|err| tensor_to_luffy_error(err, span))?;
+            Ok(Value::FloatTensor(Rc::new(out)))
+        }
+        "layer_norm" => {
+            let slots = resolve_named_args(args, &["x", "gamma", "beta", "eps"], name, span)?;
+            let x = expect_float_tensor(
+                slots[0].as_ref().ok_or_else(|| {
+                    LuffyError::runtime("function 'layer_norm' requires x and gamma", span)
+                })?,
+                "layer_norm()",
+                span,
+            )?;
+            let gamma = expect_float_tensor(
+                slots[1].as_ref().ok_or_else(|| {
+                    LuffyError::runtime("function 'layer_norm' requires x and gamma", span)
+                })?,
+                "layer_norm()",
+                span,
+            )?;
+            let beta = match &slots[2] {
+                None | Some(Value::None) => None,
+                Some(val) => Some(expect_float_tensor(val, "layer_norm() beta", span)?),
+            };
+            let eps = match &slots[3] {
+                None => 1e-5,
+                Some(val) => numeric(val).ok_or_else(|| {
+                    LuffyError::runtime(
+                        format!(
+                            "layer_norm() eps must be a number, got '{}'",
+                            val.type_name()
+                        ),
+                        span,
+                    )
+                })?,
+            };
+            let out = x
+                .layer_norm(&gamma, beta.as_deref(), eps)
+                .map_err(|err| tensor_to_luffy_error(err, span))?;
+            Ok(Value::FloatTensor(Rc::new(out)))
+        }
+        "embedding" => {
+            let slots = resolve_named_args(args, &["weights", "indices"], name, span)?;
+            let weights = expect_float_tensor(
+                slots[0].as_ref().ok_or_else(|| {
+                    LuffyError::runtime("function 'embedding' expects 2 arguments, got 0", span)
+                })?,
+                "embedding()",
+                span,
+            )?;
+            let indices = expect_int_tensor(
+                slots[1].as_ref().ok_or_else(|| {
+                    LuffyError::runtime("function 'embedding' expects 2 arguments, got 1", span)
+                })?,
+                "embedding()",
+                span,
+            )?;
+            let out = FloatTensor::embedding(&weights, &indices)
+                .map_err(|err| tensor_to_luffy_error(err, span))?;
+            Ok(Value::FloatTensor(Rc::new(out)))
+        }
+        "cross_entropy" => {
+            let slots = resolve_named_args(args, &["logits", "targets"], name, span)?;
+            let logits = expect_float_tensor(
+                slots[0].as_ref().ok_or_else(|| {
+                    LuffyError::runtime("function 'cross_entropy' expects 2 arguments, got 0", span)
+                })?,
+                "cross_entropy()",
+                span,
+            )?;
+            let targets = expect_int_tensor(
+                slots[1].as_ref().ok_or_else(|| {
+                    LuffyError::runtime("function 'cross_entropy' expects 2 arguments, got 1", span)
+                })?,
+                "cross_entropy()",
+                span,
+            )?;
+            let out = FloatTensor::cross_entropy(&logits, &targets)
+                .map_err(|err| tensor_to_luffy_error(err, span))?;
+            Ok(Value::FloatTensor(Rc::new(out)))
+        }
+        "backward" => {
+            let slots = resolve_named_args(args, &["loss"], name, span)?;
+            let loss = expect_float_tensor(
+                slots[0].as_ref().ok_or_else(|| {
+                    LuffyError::runtime("function 'backward' expects 1 argument, got 0", span)
+                })?,
+                "backward()",
+                span,
+            )?;
+            let grads = loss
+                .backward()
+                .map_err(|err| tensor_to_luffy_error(err, span))?;
+            Ok(Value::GradStore(Rc::new(grads)))
+        }
+        "grad" => {
+            let slots = resolve_named_args(args, &["grads", "tensor"], name, span)?;
+            let grads = expect_grad_store(
+                slots[0].as_ref().ok_or_else(|| {
+                    LuffyError::runtime("function 'grad' expects 2 arguments, got 0", span)
+                })?,
+                "grad()",
+                span,
+            )?;
+            let tensor = expect_float_tensor(
+                slots[1].as_ref().ok_or_else(|| {
+                    LuffyError::runtime("function 'grad' expects 2 arguments, got 1", span)
+                })?,
+                "grad()",
+                span,
+            )?;
+            let maybe = grads
+                .grad(&tensor)
+                .map_err(|err| tensor_to_luffy_error(err, span))?;
+            Ok(match maybe {
+                Some(g) => Value::FloatTensor(Rc::new(g)),
+                None => Value::None,
+            })
+        }
+        "reshape" => {
+            let slots = resolve_named_args(args, &["x", "shape"], name, span)?;
+            let x = expect_float_tensor(
+                slots[0].as_ref().ok_or_else(|| {
+                    LuffyError::runtime("function 'reshape' expects 2 arguments, got 0", span)
+                })?,
+                "reshape()",
+                span,
+            )?;
+            let shape_val = slots[1].as_ref().ok_or_else(|| {
+                LuffyError::runtime("function 'reshape' expects 2 arguments, got 1", span)
+            })?;
+            let shape = extract_shape_vec(shape_val, "reshape()", span)?;
+            let out = x
+                .reshape(&shape)
+                .map_err(|err| tensor_to_luffy_error(err, span))?;
+            Ok(Value::FloatTensor(Rc::new(out)))
+        }
+        "mean" => {
+            let slots = resolve_named_args(args, &["x"], name, span)?;
+            let x = expect_float_tensor(
+                slots[0].as_ref().ok_or_else(|| {
+                    LuffyError::runtime("function 'mean' expects 1 argument, got 0", span)
+                })?,
+                "mean()",
+                span,
+            )?;
+            Ok(Value::FloatTensor(Rc::new(x.mean())))
+        }
+        "shape" => {
+            let slots = resolve_named_args(args, &["x"], name, span)?;
+            let val = slots[0].as_ref().ok_or_else(|| {
+                LuffyError::runtime("function 'shape' expects 1 argument, got 0", span)
+            })?;
+            let dims = match val {
+                Value::FloatTensor(t) => t.shape(),
+                Value::IntTensor(t) => t.shape(),
+                other => {
+                    return Err(LuffyError::runtime(
+                        format!("shape() expects a tensor, got '{}'", other.type_name()),
+                        span,
+                    ));
+                }
+            };
+            Ok(Value::list(
+                dims.into_iter().map(|d| Value::Int(d as i64)).collect(),
+            ))
+        }
+        "tolist" => {
+            let slots = resolve_named_args(args, &["x"], name, span)?;
+            let val = slots[0].as_ref().ok_or_else(|| {
+                LuffyError::runtime("function 'tolist' expects 1 argument, got 0", span)
+            })?;
+            match val {
+                Value::FloatTensor(t) => float_tensor_tolist(t, span),
+                Value::IntTensor(t) => int_tensor_tolist(t, span),
+                other => Err(LuffyError::runtime(
+                    format!("tolist() expects a tensor, got '{}'", other.type_name()),
+                    span,
+                )),
+            }
+        }
+        _ => Err(LuffyError::runtime(
+            format!("name '{name}' is not defined"),
+            span,
+        )),
+    }
+}
+
+fn call_float_tensor_method(
+    t: &Rc<FloatTensor>,
+    name: &str,
+    args: &[Value],
+    span: Span,
+) -> Result<Value, LuffyError> {
+    match name {
+        "shape" => {
+            check_arg_count("method", name, args.len(), 0, 0, span)?;
+            Ok(Value::list(
+                t.shape()
+                    .into_iter()
+                    .map(|d| Value::Int(d as i64))
+                    .collect(),
+            ))
+        }
+        "tolist" => {
+            check_arg_count("method", name, args.len(), 0, 0, span)?;
+            float_tensor_tolist(t, span)
+        }
+        "sum" => {
+            check_arg_count("method", name, args.len(), 0, 0, span)?;
+            Ok(Value::FloatTensor(Rc::new(t.sum())))
+        }
+        "mean" => {
+            check_arg_count("method", name, args.len(), 0, 0, span)?;
+            Ok(Value::FloatTensor(Rc::new(t.mean())))
+        }
+        "softmax" => {
+            check_arg_count("method", name, args.len(), 0, 1, span)?;
+            let dim = match args.first() {
+                None => -1isize,
+                Some(Value::Int(d)) => isize::try_from(*d)
+                    .map_err(|_| LuffyError::runtime("softmax() dim out of range", span))?,
+                Some(other) => {
+                    return Err(LuffyError::runtime(
+                        format!("softmax() dim must be an int, got '{}'", other.type_name()),
+                        span,
+                    ));
+                }
+            };
+            let out = t
+                .softmax(dim)
+                .map_err(|err| tensor_to_luffy_error(err, span))?;
+            Ok(Value::FloatTensor(Rc::new(out)))
+        }
+        "reshape" => {
+            check_arg_count("method", name, args.len(), 1, 1, span)?;
+            let shape = extract_shape_vec(&args[0], "reshape()", span)?;
+            let out = t
+                .reshape(&shape)
+                .map_err(|err| tensor_to_luffy_error(err, span))?;
+            Ok(Value::FloatTensor(Rc::new(out)))
+        }
+        "backward" => {
+            check_arg_count("method", name, args.len(), 0, 0, span)?;
+            let grads = t
+                .backward()
+                .map_err(|err| tensor_to_luffy_error(err, span))?;
+            Ok(Value::GradStore(Rc::new(grads)))
+        }
+        "require_grad" => {
+            check_arg_count("method", name, args.len(), 0, 0, span)?;
+            Ok(Value::FloatTensor(Rc::new((**t).clone().require_grad())))
+        }
+        _ => Err(LuffyError::runtime(
+            format!("'FloatTensor' object has no attribute '{name}'"),
+            span,
+        )),
+    }
+}
+
+fn call_int_tensor_method(
+    t: &Rc<IntTensor>,
+    name: &str,
+    args: &[Value],
+    span: Span,
+) -> Result<Value, LuffyError> {
+    match name {
+        "shape" => {
+            check_arg_count("method", name, args.len(), 0, 0, span)?;
+            Ok(Value::list(
+                t.shape()
+                    .into_iter()
+                    .map(|d| Value::Int(d as i64))
+                    .collect(),
+            ))
+        }
+        "tolist" => {
+            check_arg_count("method", name, args.len(), 0, 0, span)?;
+            int_tensor_tolist(t, span)
+        }
+        _ => Err(LuffyError::runtime(
+            format!("'IntTensor' object has no attribute '{name}'"),
+            span,
+        )),
+    }
+}
+
+fn call_grad_store_method(
+    g: &Rc<GradStore>,
+    name: &str,
+    args: &[Value],
+    span: Span,
+) -> Result<Value, LuffyError> {
+    match name {
+        "grad" => {
+            check_arg_count("method", name, args.len(), 1, 1, span)?;
+            let t = expect_float_tensor(&args[0], "grad()", span)?;
+            let maybe = g.grad(&t).map_err(|err| tensor_to_luffy_error(err, span))?;
+            Ok(match maybe {
+                Some(grad_t) => Value::FloatTensor(Rc::new(grad_t)),
+                None => Value::None,
+            })
+        }
+        _ => Err(LuffyError::runtime(
+            format!("'GradStore' object has no attribute '{name}'"),
             span,
         )),
     }

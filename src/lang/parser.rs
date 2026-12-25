@@ -208,6 +208,25 @@ impl Parser {
 
     fn parse_simple_statement(&mut self) -> Result<Stmt, LuffyError> {
         let start_span = self.peek().span;
+        if let TokenKind::Ident(_) = &self.peek().kind
+            && matches!(self.peek_n(1).kind, TokenKind::Colon)
+        {
+            let (target, target_span) = self.expect_ident("a variable name")?;
+            self.expect_unit(TokenKind::Colon, "':' after variable name")?;
+            let annotation = self.parse_type_expr()?;
+            self.expect_unit(TokenKind::Assign, "'=' after type annotation")?;
+            let value = self.parse_expr()?;
+            self.expect_newline("statement")?;
+            return Ok(Stmt {
+                kind: StmtKind::AnnAssign {
+                    target,
+                    target_span,
+                    annotation,
+                    value,
+                },
+                span: start_span,
+            });
+        }
         let expr = self.parse_expr()?;
         let kind = if self.eat_unit(&TokenKind::Assign).is_some() {
             let target = expr_to_target(expr)?;
@@ -308,6 +327,11 @@ impl Parser {
                     param_span,
                 ));
             }
+            let annotation = if self.eat_unit(&TokenKind::Colon).is_some() {
+                Some(self.parse_type_expr()?)
+            } else {
+                None
+            };
             let default = if self.eat_unit(&TokenKind::Assign).is_some() {
                 seen_default = true;
                 Some(self.parse_expr()?)
@@ -325,6 +349,7 @@ impl Parser {
             params.push(Param {
                 name: param_name,
                 span: param_span,
+                annotation,
                 default,
             });
             if self.eat_unit(&TokenKind::Comma).is_none() {
@@ -332,6 +357,11 @@ impl Parser {
             }
         }
         self.expect_unit(TokenKind::RParen, "')' to close the parameter list")?;
+        let return_type = if self.eat_unit(&TokenKind::Arrow).is_some() {
+            Some(self.parse_type_expr()?)
+        } else {
+            None
+        };
         self.expect_unit(TokenKind::Colon, "':' after the function header")?;
         let body = self.parse_block()?;
         Ok(Stmt {
@@ -339,9 +369,87 @@ impl Parser {
                 name,
                 name_span,
                 params,
+                return_type,
                 body,
             },
             span,
+        })
+    }
+
+    fn parse_type_expr(&mut self) -> Result<TypeExpr, LuffyError> {
+        let token = self.peek().clone();
+        let (name, span) = match token.kind {
+            TokenKind::None => {
+                self.advance();
+                ("None".to_string(), token.span)
+            }
+            TokenKind::Ident(name) => {
+                self.advance();
+                (name, token.span)
+            }
+            other => {
+                return Err(LuffyError::syntax(
+                    format!("expected a type name, found {}", describe(&other)),
+                    token.span,
+                ));
+            }
+        };
+        if self.eat_unit(&TokenKind::LBracket).is_none() {
+            return Ok(TypeExpr::Named { name, span });
+        }
+        if name == "list" {
+            let element = self.parse_type_expr()?;
+            let close = self.expect_unit(TokenKind::RBracket, "']' after list element type")?;
+            return Ok(TypeExpr::List {
+                element: Box::new(element),
+                span: merge_spans(span, close.span),
+            });
+        }
+        if name != "Float" && name != "Int" {
+            return Err(LuffyError::syntax(
+                format!(
+                    "only 'Float[...]', 'Int[...]', and 'list[...]' accept type parameters, not '{name}'"
+                ),
+                span,
+            ));
+        }
+        let mut dims = Vec::new();
+        while !self.at_unit(&TokenKind::RBracket) {
+            let dim_token = self.peek().clone();
+            match dim_token.kind {
+                TokenKind::Int(n) if n > 0 => {
+                    self.advance();
+                    dims.push(ShapeDim::Const(n as usize));
+                }
+                TokenKind::Ident(dim_name) => {
+                    self.advance();
+                    dims.push(ShapeDim::Sym(dim_name));
+                }
+                other => {
+                    return Err(LuffyError::syntax(
+                        format!(
+                            "expected a positive integer or dimension name, found {}",
+                            describe(&other)
+                        ),
+                        dim_token.span,
+                    ));
+                }
+            }
+            if self.eat_unit(&TokenKind::Comma).is_none() {
+                break;
+            }
+        }
+        if dims.is_empty() {
+            return Err(LuffyError::syntax(
+                format!("'{name}[...]' must list at least one dimension"),
+                span,
+            ));
+        }
+        let close = self.expect_unit(TokenKind::RBracket, "']' after tensor shape")?;
+        Ok(TypeExpr::Tensor {
+            dtype: name,
+            dims,
+            span: merge_spans(span, close.span),
         })
     }
 
@@ -984,6 +1092,7 @@ fn symbol(kind: &TokenKind) -> Option<&'static str> {
         TokenKind::Comma => ",",
         TokenKind::Colon => ":",
         TokenKind::Dot => ".",
+        TokenKind::Arrow => "->",
         _ => return None,
     })
 }
@@ -1368,6 +1477,7 @@ mod tests {
                 name_span,
                 params,
                 body,
+                ..
             } => {
                 assert_eq!(name, "add");
                 assert_eq!(*name_span, Span::new(1, 5, 3));

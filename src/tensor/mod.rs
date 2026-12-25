@@ -97,6 +97,12 @@ pub struct GradStore {
     inner: Gradients,
 }
 
+impl fmt::Debug for GradStore {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("GradStore(..)")
+    }
+}
+
 fn format_shape(shape: &[usize]) -> String {
     let parts: Vec<String> = shape.iter().map(|d| d.to_string()).collect();
     format!("[{}]", parts.join(", "))
