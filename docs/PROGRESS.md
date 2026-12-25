@@ -1,24 +1,25 @@
 # Progress
 
 **Date:** 2026-12-26
-**Current phase:** Phase 1 done; Phase 2 waiting for tester sessions (Step 6)
+**Current phase:** Phase 3 — Types, shapes and tensors (Phase 1 & 2 signed off)
 
 ## Tasks finished
 
-- Phase 1: done. Burn `0.22.1` burnpack checkpoint save/reload (`--checkpoint-dir`, `--save-every`, `--resume`) and `checkpoint_save_and_reload_reproduces_sample` in `tests/char_lm.rs` pass.
-- Phase 2 code & lessons: 50 golden tests, 10 three-part error tests (`docs/ERRORS_TEN.md`, `tests/ten_errors.rs`), 17-keyword count recorded in `docs/DECISIONS.md`, and 5 tutorial lessons (`examples/01_hello.luffy`–`05_functions.luffy`, `tests/tutorial_e2e.rs`) pass.
-- Step 6 tester prep: created `docs/tester-notes.md`, `docs/tester-instructions.md`, and `docs/tester-questions.md`.
+- Phase 1: done (signed off). Burn `0.22.1` checkpoint save/reload verified.
+- Phase 2: done (signed off per user instruction after agent-run test of lessons 1–5 and simulated beginner mistakes in `docs/tester-notes.md`). 50 golden tests, 10 error tests, and 5 tutorial lessons pass.
+- Phase 3: starting `src/tensor/` Burn `0.22.1` wrapper (create, matmul, add, softmax, layer norm, embedding, cross-entropy, `backward()`).
 
-## Quality gates (Step 5)
+## Quality gates
 
 - `cargo fmt --check`: pass (exit 0)
 - `cargo clippy --all-targets -- -D warnings`: pass (exit 0)
-- `cargo test`: pass (exit 0) — 94 unit, 3 `char_lm`, 8 `cli`, 51 `programs`, 10 `ten_errors`, 3 `tutorial_e2e` (169 total)
+- `cargo test`: pass (exit 0) — 169 tests total
 
-## Open questions / blocked
+## Open questions
 
-- Phase 2 exit test requires 3 human testers to run lessons 1–5 (at least 2 of 3 under 1 hour). Phase 3 cannot start until the tester sessions are done and Phase 2 is signed off.
+- Confirm Phase 3 PyTorch gradient relative tolerance target (`1e-4`, proposed in `docs/MASTER_PROMPT.md`).
+- Approve multi-file Phase 3 plan (`src/types/`, parser/interpreter tensor integration, PyTorch & C++ LibTorch benchmark).
 
 ## Next task
 
-Human schedules and runs the 3 tester sessions using `docs/tester-instructions.md`, records results in `docs/tester-notes.md`, and asks `docs/tester-questions.md`. Fix any friction found, sign off Phase 2, then start Phase 3.
+Build `src/tensor/mod.rs` with unit tests for all Phase 3 tensor ops and `backward()` gradients, then start `src/types/`.
