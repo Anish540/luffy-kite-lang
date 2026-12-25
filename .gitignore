@@ -1,0 +1,6 @@
+/target
+/data
+/checkpoints
+*.bin
+*.safetensors
+.env

@@ -1,0 +1,19 @@
+# break and continue.
+for n in range(2, 20):
+    is_prime = True
+    d = 2
+    while d * d <= n:
+        if n % d == 0:
+            is_prime = False
+            break
+        d += 1
+    if not is_prime:
+        continue
+    print(n)
+
+i = 0
+while True:
+    i += 1
+    if i == 4:
+        break
+print("stopped at", i)

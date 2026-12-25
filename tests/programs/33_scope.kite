@@ -1,0 +1,17 @@
+# Assignments inside a function stay local; loops do not open a new scope.
+x = 10
+
+def read_global():
+    return x
+
+def shadow():
+    x = 99
+    return x
+
+print(read_global())
+print(shadow())
+print(x)
+
+for n in range(3):
+    last = n
+print(n, last)

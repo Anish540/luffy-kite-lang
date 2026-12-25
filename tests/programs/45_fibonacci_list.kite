@@ -1,0 +1,8 @@
+# Build Fibonacci numbers iteratively.
+fibs = [0, 1]
+while len(fibs) < 12:
+    fibs.append(fibs[-1] + fibs[-2])
+print(fibs)
+print("sum:", sum(fibs))
+print("even fibs:", [n for n in fibs if n % 2 == 0])
+print("last two:", fibs[-2], fibs[-1])

@@ -1,0 +1,29 @@
+# A tiny stack machine built from functions that share a list.
+def push(stack, value):
+    stack.append(value)
+
+def pop(stack):
+    return stack.pop()
+
+def apply_op(stack, op):
+    right = pop(stack)
+    left = pop(stack)
+    if op == "+":
+        push(stack, left + right)
+    elif op == "-":
+        push(stack, left - right)
+    elif op == "*":
+        push(stack, left * right)
+    else:
+        push(stack, left // right)
+
+stack = []
+push(stack, 3)
+push(stack, 4)
+apply_op(stack, "*")
+push(stack, 2)
+apply_op(stack, "+")
+print(stack)
+push(stack, 10)
+apply_op(stack, "-")
+print(stack.pop())

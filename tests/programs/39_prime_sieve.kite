@@ -1,0 +1,15 @@
+# Primes below 31 with a list comprehension that calls a function.
+def is_prime(n):
+    if n < 2:
+        return False
+    divisor = 2
+    while divisor * divisor <= n:
+        if n % divisor == 0:
+            return False
+        divisor += 1
+    return True
+
+primes = [n for n in range(2, 31) if is_prime(n)]
+print(primes)
+print(len(primes))
+print(sum(primes))

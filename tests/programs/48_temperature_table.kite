@@ -1,0 +1,8 @@
+# A formatted temperature table.
+def to_fahrenheit(celsius):
+    return celsius * 9 / 5 + 32
+
+print("Celsius  Fahrenheit")
+for c in range(-10, 41, 10):
+    f = to_fahrenheit(c)
+    print(f"{c:>7}  {f:>10.1f}")

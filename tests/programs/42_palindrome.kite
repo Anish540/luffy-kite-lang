@@ -1,0 +1,14 @@
+# Palindrome checking with a hand-written reverse.
+def reverse(text):
+    result = ""
+    for i in range(len(text) - 1, -1, -1):
+        result += text[i]
+    return result
+
+def is_palindrome(text):
+    cleaned = text.lower().replace(" ", "")
+    return cleaned == reverse(cleaned)
+
+for phrase in ["level", "Racecar", "never odd or even", "kite"]:
+    print(phrase, "->", is_palindrome(phrase))
+print(reverse("stressed"))

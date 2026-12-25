@@ -1,0 +1,11 @@
+# Floating point totals and f-string formatting.
+prices = [4.99, 12.50, 0.75, 3.25]
+total = 0.0
+for price in prices:
+    total += price
+print(f"items: {len(prices)}")
+print(f"total: {total:.2f}")
+print(f"average: {total / len(prices):.2f}")
+budget = 25.0
+print("within budget:", total <= budget)
+print(f"change: {budget - total:.2f}")

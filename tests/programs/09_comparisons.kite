@@ -1,0 +1,8 @@
+# Comparisons, including short-circuiting chains.
+print(3 < 5, 5 <= 5, 7 > 2, 2 >= 3)
+print(1 == 1.0, 1 != 2, "a" == "a", [1, 2] == [1, 2])
+print(0 < 5 < 10)
+print(0 < 5 > 3)
+print(10 < 5 < 20)
+x = 3
+print(1 < x < 5)

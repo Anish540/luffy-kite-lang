@@ -1,0 +1,16 @@
+# append and pop turn a list into a stack or a queue.
+stack = []
+stack.append(1)
+stack.append(2)
+stack.append(3)
+print(stack)
+print(stack.pop())
+print(stack)
+print(stack.pop(0))
+print(stack)
+
+queue = ["a", "b", "c"]
+first = queue.pop(0)
+print(first, queue)
+queue.append("d")
+print(queue)

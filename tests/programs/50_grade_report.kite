@@ -1,0 +1,39 @@
+# A small report combining functions, lists, loops and formatting.
+def average(numbers):
+    if len(numbers) == 0:
+        return 0.0
+    return sum(numbers) / len(numbers)
+
+def letter_grade(score):
+    if score >= 90:
+        return "A"
+    elif score >= 80:
+        return "B"
+    elif score >= 70:
+        return "C"
+    else:
+        return "D"
+
+students = [["Ada", [92, 88, 95]], ["Linus", [70, 85, 78]], ["Grace", [100, 96, 99]]]
+print("Report")
+print("-" * 24)
+for student in students:
+    name = student[0]
+    scores = student[1]
+    avg = average(scores)
+    print(f"{name:<8} {avg:6.2f}  {letter_grade(avg)}")
+best_name = students[0][0]
+best_avg = average(students[0][1])
+for student in students:
+    avg = average(student[1])
+    if avg > best_avg:
+        best_avg = avg
+        best_name = student[0]
+print("-" * 24)
+print(f"top student: {best_name} ({best_avg:.2f})")
+all_scores = []
+for student in students:
+    for score in student[1]:
+        all_scores.append(score)
+print("class average:", f"{average(all_scores):.2f}")
+print("scores >= 90:", [s for s in all_scores if s >= 90])
