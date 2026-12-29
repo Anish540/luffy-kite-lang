@@ -123,6 +123,146 @@ fn train_resume_continues_loss_without_jump() {
 }
 
 #[test]
+fn train_stops_at_ten_steps_and_resumes_without_a_jump() {
+    let dir = temp_case_dir("ten_resume");
+    let token_path = dir.join("story.bin");
+    write_token_file(&token_path, &toy_text());
+    let config = LlmConfig::new(BYTE_VOCAB, 8, 16, 1, Some(2)).expect("valid config");
+    let data = TokenData::open(&token_path, 8).expect("open tokens");
+    let ckpt = dir.join("ckpt");
+    let base_opts = TrainOptions {
+        steps: 5,
+        batch_size: 2,
+        learning_rate: 0.01,
+        checkpoint_every: 5,
+        checkpoint_dir: Some(ckpt.clone()),
+        log_every: 1,
+        ..TrainOptions::default()
+    };
+
+    let mut stopped_model = ModelHandle::new(config, 1337);
+    let mut stopped_logs = Vec::new();
+    let stopped_summary = train(&mut stopped_model, &data, &base_opts, &mut |line| {
+        stopped_logs.push(line.to_string())
+    })
+    .expect("first five steps");
+    assert_eq!(stopped_summary.start_step, 0);
+    assert_eq!(stopped_summary.end_step, 5);
+    assert!(
+        stopped_logs.iter().any(|line| line.starts_with("step 5/5")),
+        "first run should stop at step 5: {stopped_logs:?}"
+    );
+    let stopped_loss = stopped_summary
+        .losses
+        .last()
+        .map(|(_, loss)| *loss)
+        .expect("stopped loss");
+    assert!(ckpt.join("model.bpk").exists());
+    assert!(ckpt.join("state.txt").exists());
+
+    let continue_opts = TrainOptions {
+        steps: 10,
+        ..base_opts.clone()
+    };
+    let mut continued_model = ModelHandle::new(config, 1337);
+    let mut continue_logs = Vec::new();
+    let continued_summary = train(&mut continued_model, &data, &continue_opts, &mut |line| {
+        continue_logs.push(line.to_string())
+    })
+    .expect("continue to ten steps");
+    assert_eq!(continued_summary.start_step, 5);
+    assert_eq!(continued_summary.end_step, 10);
+    assert!(
+        continue_logs.first().is_some_and(|line| {
+            line.contains("resumed from checkpoint") && line.contains("step 5")
+        }),
+        "resume log should mention step 5: {:?}",
+        continue_logs.first()
+    );
+    assert!(
+        continue_logs
+            .iter()
+            .any(|line| line.starts_with("step 6/10")),
+        "first resumed step should be step 6: {continue_logs:?}"
+    );
+    let continued_loss = continued_summary
+        .losses
+        .first()
+        .map(|(step, loss)| {
+            assert_eq!(*step, 6);
+            *loss
+        })
+        .expect("continued loss");
+    assert!(
+        (continued_loss - stopped_loss).abs() < 0.5,
+        "loss should continue without a jump: before={stopped_loss}, after={continued_loss}"
+    );
+    assert!(
+        continue_logs
+            .iter()
+            .any(|line| line.starts_with("step 10/10")),
+        "continued run should reach step 10: {continue_logs:?}"
+    );
+    assert!(ckpt.join("state.txt").exists());
+
+    let resume_done_opts = TrainOptions {
+        steps: 10,
+        ..base_opts
+    };
+    let mut done_model = ModelHandle::new(config, 1337);
+    let mut done_logs = Vec::new();
+    let done_summary = train(&mut done_model, &data, &resume_done_opts, &mut |line| {
+        done_logs.push(line.to_string())
+    })
+    .expect("resume completed checkpoint");
+    assert_eq!(done_summary.start_step, 10);
+    assert_eq!(done_summary.end_step, 10);
+    assert!(
+        done_logs
+            .iter()
+            .any(|line| line.contains("already trained to step 10")),
+        "a completed checkpoint should not train again: {done_logs:?}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn sample_works_on_freshly_loaded_checkpoint() {
+    let dir = temp_case_dir("checkpoint_sample");
+    let token_path = dir.join("story.bin");
+    write_token_file(&token_path, &toy_text());
+    let config = LlmConfig::new(BYTE_VOCAB, 8, 16, 1, Some(2)).expect("valid config");
+    let data = TokenData::open(&token_path, 8).expect("open tokens");
+    let ckpt = dir.join("ckpt");
+    let opts = TrainOptions {
+        steps: 3,
+        batch_size: 2,
+        learning_rate: 0.01,
+        checkpoint_every: 3,
+        checkpoint_dir: Some(ckpt.clone()),
+        log_every: 1,
+        ..TrainOptions::default()
+    };
+    let mut trained = ModelHandle::new(config, 1337);
+    train(&mut trained, &data, &opts, &mut |_| {}).expect("training");
+    let expected = luffy::llm::sample_text(&trained.inner, &trained.config, "once", 12, 0.8, 42)
+        .expect("sample trained model");
+
+    let mut loaded = ModelHandle::new(config, 999);
+    train(&mut loaded, &data, &opts, &mut |_| {}).expect("load checkpoint");
+    let actual = luffy::llm::sample_text(&loaded.inner, &loaded.config, "once", 12, 0.8, 42)
+        .expect("sample loaded checkpoint");
+    assert!(actual.starts_with("once"), "unexpected sample: {actual:?}");
+    assert_eq!(
+        actual, expected,
+        "a freshly loaded checkpoint should sample the same text"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn luffy_tokens_train_sample_builtins_work() {
     let dir = temp_case_dir("builtins");
     let token_path = dir.join("story.bin");

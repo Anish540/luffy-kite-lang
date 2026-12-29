@@ -16,12 +16,13 @@
 - `gradient_checkpointing` chosen automatically when the budget is too small without it; training re-creates the model on the checkpointing device (`Device::flex().autodiff().gradient_checkpointing()`).
 - Memory comparison logged after training: estimated peak vs measured process peak.
 - Estimator tuned so the gate run is within 15% (see below).
+- Phase 6 preparation (2026-12-30): added Phase 4 completion tests in `tests/llm.rs` for stopping at step 5, resuming to step 10 without a loss jump, and sampling from a freshly loaded checkpoint; wrote `docs/PROPOSALS.md` for user-defined `model` blocks (keyword `model`, proposed only).
 
 ## Phase 5 quality gates
 
 - `cargo fmt --check`: pass (exit 0).
 - `cargo clippy --all-targets -- -D warnings`: pass (exit 0).
-- `cargo test`: pass, 189 tests (102 lib, 3 llm, 4 memory, 51 programs, plus other suites).
+- `cargo test`: pass, 191 tests (102 lib, 5 llm, 4 memory, 51 programs, plus other suites).
 - Estimator: on the gate program (10M model, `budget ram=8GB, vram=4GB`, `batch=auto`, effective=8, release), estimated peak 923.5 MB, measured peak 934.2 MB (error −1.2%). Within 15%.
 
 ## Phase 5 exit test (gate)
@@ -47,4 +48,4 @@
 
 ## Next task
 
-Update `docs/DECISIONS.md` for Phase 5 decisions, then continue with Phase 6 items or user-defined `model` blocks if approved.
+Continue Phase 6 preparation items (install scripts, lessons 6–10, examples, reference and error index) and record provisional choices; `model` blocks await human approval.
