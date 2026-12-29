@@ -1,0 +1,16 @@
+# Tiny chat-style sampler: continue a user/bot dialogue prompt
+budget ram=2GB, vram=512MB
+
+data = tokens("examples/projects/chat_sampler/chat.tokens", context=24)
+model = GPT(context=24, dim=32, layers=1, heads=2, seed=5)
+
+train(model, data, steps=30, batch=auto, effective=4, lr=0.01, checkpoint=0, log_every=15)
+
+prompts = ["User: hello\nLuffy:", "User: who are you\nLuffy:"]
+for prompt in prompts:
+    reply = sample(model, prompt=prompt, length=24, temperature=0.8, seed=9)
+    generated = reply[len(prompt):]
+    generated = generated.replace("\r", " ").replace("\n", " ")
+    question = prompt.split("\n")[0].replace("User: ", "")
+    print("you>", question)
+    print("bot>", generated)

@@ -1,0 +1,31 @@
+# Text classifier: a word-score baseline (no training yet)
+positive = ["love", "bright", "good", "happy", "great", "fast"]
+negative = ["slow", "broken", "bad", "sad", "hate", "dark"]
+
+def score(text):
+    total = 0
+    clean = text.lower().replace(".", "").replace("!", "").replace(",", "")
+    for word in clean.split(" "):
+        if word in positive:
+            total += 1
+        elif word in negative:
+            total -= 1
+    return total
+
+def label(value):
+    if value > 0:
+        return "positive"
+    elif value < 0:
+        return "negative"
+    return "neutral"
+
+messages = [
+    "I love this bright little lamp",
+    "The bus was slow and broken",
+    "The table has four legs",
+    "Today felt good and happy",
+]
+
+print("Text classifier (word-score baseline)")
+for message in messages:
+    print(message, "->", label(score(message)))

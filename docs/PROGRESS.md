@@ -20,12 +20,13 @@
 - Named the Phase 5 estimator constants in `src/llm.rs`, extended the OOM test to check the batch, checkpointing and estimated-total lines, and documented recalibration steps in `docs/DECISIONS.md`.
 - Added platform install scripts `scripts/install.sh` and `scripts/install.ps1`: `RELEASE_URL` at the top, download and extract only (never run the download), copy `luffy` into a user bin folder; static safety test in `tests/install_scripts.rs`.
 - Added lessons 6–10 in `examples/lessons/` (lists, strings, tensors, tokens/model, train/sample) with `.out` files and tiny original token fixture `story.tokens`; `tests/tutorial_e2e.rs` now checks both lesson sets.
+- Added three runnable projects under `examples/projects/` with READMEs and tiny original fixtures: `story_generator` (tiny GPT train/sample), `text_classifier` (word-score baseline; trained classifier marked blocked on model blocks), and `chat_sampler` (tiny dialogue continuation); `tests/projects.rs` runs all three.
 
 ## Phase 5 quality gates
 
 - `cargo fmt --check`: pass (exit 0).
 - `cargo clippy --all-targets -- -D warnings`: pass (exit 0).
-- `cargo test`: pass, 194 tests (102 lib, 5 llm, 4 memory, 51 programs, plus other suites).
+- `cargo test`: pass, 198 tests (102 lib, 5 llm, 4 memory, 51 programs, plus other suites).
 - Estimator: on the gate program (10M model, `budget ram=8GB, vram=4GB`, `batch=auto`, effective=8, release), estimated peak 923.5 MB, measured peak 934.2 MB (error −1.2%). Within 15%.
 
 ## Phase 5 exit test (gate)

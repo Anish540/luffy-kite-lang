@@ -1,0 +1,16 @@
+# Story generator: train a tiny model and continue a prompt
+budget ram=2GB, vram=512MB
+
+data = tokens("examples/projects/story_generator/story.tokens", context=24)
+model = GPT(context=24, dim=32, layers=1, heads=2, seed=11)
+
+train(model, data, steps=30, batch=auto, effective=4, lr=0.01, checkpoint=0, log_every=15)
+
+story = sample(model, prompt="Once upon a time", length=80, seed=3)
+safe_story = story.replace("\r", " ").replace("\n", " ")
+
+print("Story generator")
+print("Starts with prompt:", safe_story.startswith("Once upon a time"))
+print("Has generated text:", len(safe_story) > len("Once upon a time"))
+print("")
+print(safe_story)
