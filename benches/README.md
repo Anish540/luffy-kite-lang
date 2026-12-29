@@ -20,7 +20,7 @@ cargo build --release
 Build and run the equivalent C++ LibTorch workload (requires LibTorch in `$LIBTORCH`):
 
 ```bash
-g++ -O3 -std=c++17 benches/libtorch_bench.cpp \
+g++ -O3 -std=c++20 benches/libtorch_bench.cpp \
   -I$LIBTORCH/include -I$LIBTORCH/include/torch/csrc/api/include \
   -L$LIBTORCH/lib -ltorch -ltorch_cpu -lc10 -Wl,-rpath,$LIBTORCH/lib \
   -o target/libtorch_bench
