@@ -22,10 +22,12 @@ LLMs on low-spec PCs.
 - `luffy run` uses an interpreter. An LLVM release compiler comes after 1.0.
 - Python and PyTorch are only for checking results in tests.
 
-## Current phase: 1, learn and prototype
+## Current phase: 6, Release 1.0
 
-Train a tiny character-level model in plain Burn. Done when the loss falls and
-it generates readable fragments. Do not start the lexer or parser yet.
+Read `docs/PROGRESS.md` for status. Phase 6 preparation docs, scripts, and local
+release archives exist; GitHub release publication and the 30-minute new-user
+exit test are pending. Do not mark a phase signed off or choose the licence,
+tokenizer, gradient tolerance, or `model` blocks without the human.
 
 ## Working rules
 

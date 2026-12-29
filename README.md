@@ -11,8 +11,13 @@ interpreter. An LLVM release compiler is planned after 1.0.
 | --- | --- | --- |
 | 1 | Tiny character-level GPT prototype in plain Burn (train + generate, CUDA backend) | Done |
 | 2 | Lexer, parser, interpreter, clear error messages with a `fix:` line, `luffy run FILE`, 50 example programs, first five tutorial lessons in `examples/`, end-to-end test in `tests/tutorial_e2e.rs` | Done |
-| 3 | Tensor types, compile-time shape checks, a Burn tensor wrapper with `backward()` and `grad()` | Done |
-| 4+ | See the project plan: LLM-specific built-ins, training integration, packaging | Next |
+| 3 | Tensor types, compile-time shape checks, a Burn tensor wrapper with `backward()` and `grad()` | Checks pass; human sign-off pending |
+| 4 | LLM built-ins: byte tokens, `GPT`, `tokens`, `train`, `sample`, checkpoints and resume | Checks pass; tokenizer and sample approval pending |
+| 5 | Memory planner: `budget`, `batch=auto`, gradient accumulation/checkpointing, OOM breakdown | Checks pass; human sign-off pending |
+| 6 | Release 1.0: installers, ten-lesson tutorial, three example projects, language reference, error index, release archives | In progress: docs, scripts and local archives done; GitHub release and 30-minute new-user test pending |
+
+Phases 3–6 await human sign-off; see `docs/PROGRESS.md` for the pending decisions
+(tokenizer, gradient tolerance, sample approval, licence) and current release status.
 
 ## What you can do today
 
@@ -21,17 +26,30 @@ This is a small Python-like language. You can:
 - **Run a program from a file.**
   `cargo run -- run examples/01_hello.luffy`
 
-- **Run one of the five tutorial lessons.**
-  Start with `examples/01_hello.luffy` and go up to `examples/05_functions.luffy`.
-  Each lesson has a matching `.out` file that shows the output it should print.
+- **Follow the ten-lesson tutorial.**
+  Start with `examples/01_hello.luffy` and go up to
+  `examples/lessons/10_train_and_sample.luffy`. See `examples/README.md`; each
+  lesson has a matching `.out` file that shows the output it should print.
+
+- **Try the LLM built-ins.**
+  Lesson 9 loads a byte token file and builds a tiny `GPT`; lesson 10 trains
+  with `batch=auto` under a `budget` and samples text.
+
+- **Run one of the three example projects.**
+  `examples/projects/story_generator`, `text_classifier`, and `chat_sampler`
+  each have a runnable program and a README.
+
+- **Look up syntax or errors.**
+  See `docs/language-reference.md` and `docs/errors.md`.
 
 - **Try the tensor examples.**
   See section 12 in the programs below for a tensor forward and backward example.
   Run `cargo test --test tensors` to check the tensor shape and gradient tests.
 
 - **Check that the language still works after you change it.**
-  `cargo test` runs the unit tests, the 50 program tests, the error tests, and the
-  tensor integration tests.
+  `cargo test --quiet -j 1` runs the unit tests, the 50 program tests, the error
+  tests, the tutorial, LLM, planner, project, and installer tests. Use `-j 1` on
+  Windows if parallel linking runs out of memory.
 
 - **Run your own script.**
   Make a file like `myscript.luffy`, then run `cargo run -- run myscript.luffy`.
@@ -48,9 +66,13 @@ What the language can do now:
 - List comprehensions with an optional `if`.
 - Tensor types like `Float[3, 3]`, `Int[1, 2]`, `tensor()`, `int_tensor()`, `backward()`,
   `grad()`, and `tolist()`.
+- LLM built-ins: `GPT(...)`, `tokens("file.tokens", context=...)`, `train(...)`,
+  `sample(...)`, `budget ram=..., vram=...`, `batch=auto`, and `effective=N`.
+- Byte-level `LUFFY1` token files (vocab 256), plus checkpoints and resume in `train`.
 
 What the language does **not** do yet:
 - Classes, dicts, tuples, sets, lambdas, exceptions, imports, decorators, and `global`/`nonlocal`.
+- User-defined `model` blocks, `text(...)`, and `train model on data` syntax.
 - Built-in functions are not first-class values.
 - Integer overflow is a runtime error, not automatic wrapping.
 - Default argument values are evaluated once, when the `def` runs.
@@ -593,8 +615,9 @@ Hello, Grace!
   `[[align]<width>[.precision][type]]` where align is `<`, `>`, `^` and type is
   `s`, `d` or `f` (for example `f"{price:.2f}"`).
 - **Built-in functions**: `print`, `len`, `range` (1–3 integer arguments, eager list),
-  `str`, `int`, `float`, `bool`, `abs`, `min`, `max`, `sum`, and tensor helpers
-  `tensor`, `int_tensor`, `backward`, `grad`, `tolist`.
+  `str`, `int`, `float`, `bool`, `abs`, `min`, `max`, `sum`, tensor helpers
+  `tensor`, `int_tensor`, `backward`, `grad`, `tolist`, and LLM built-ins `GPT`,
+  `tokens`, `train`, `sample`.
 - **List methods**: `append`, `pop()` / `pop(index)`.
 - **String methods**: `upper`, `lower`, `strip`, `split` (optional separator),
   `join`, `replace`, `startswith`, `endswith`.
@@ -632,20 +655,23 @@ Hello, Grace!
 
 Classes/objects, dicts, tuples, sets, lambdas, exceptions, imports/modules,
 decorators, `global`/`nonlocal`, `while`/`for ... else`, slice steps (`a[::2]`),
-string methods such as `find`/`index`/`format`, `chr`/`ord`, and any
-training-specific language features beyond the basic tensor wrapper. Those arrive
-in later phases.
+`input()`, string methods such as `find`/`index`/`format`, `chr`/`ord`, and
+user-defined `model` blocks (proposed in `docs/PROPOSALS.md`). BPE tokenization
+and `luffy build` / AOT compilation are also not implemented.
 
 ## Repository layout
 
 ```text
 src/
-  main.rs            CLI: `luffy run FILE` and `luffy train [OPTIONS]`
+  main.rs            CLI: `luffy run FILE`, `luffy train [OPTIONS]`, help
   lib.rs             library crate root
-  rng.rs             small seeded PRNG used by the phase 1 model
+  llm.rs             GPT, byte tokens, train/sample, checkpoints, memory planner
+  tensor/mod.rs      Burn tensor wrapper for Luffy tensor values
+  types/mod.rs       optional type names and compile-time shape checks
+  rng.rs             seeded PRNG used by the phase 1 model
   data.rs            character dataset and batching
-  model.rs           tiny GPT configuration and forward pass (all Burn calls)
-  train.rs           training loop and sampling helpers
+  model.rs           tiny GPT configuration and forward pass
+  train.rs           phase 1 training loop and sampling helpers
   lang/
     lexer.rs         tokens, indentation tracking, f-strings
     ast.rs           abstract syntax tree
@@ -654,66 +680,90 @@ src/
     env.rs           lexically scoped environments
     interp.rs        tree-walking interpreter, builtins, methods, `run()`
     error.rs         spans, error kinds, source-snippet rendering
+docs/
+  MASTER_PROMPT.md, PROGRESS.md, DECISIONS.md, PROPOSALS.md
+  language-reference.md, errors.md, ERRORS_TEN.md
 examples/
-  01_hello.luffy ... 05_functions.luffy   first five tutorial lessons
-  *.out                                    expected output for each lesson
+  01_hello.luffy ... 05_functions.luffy   lessons 1–5
+  lessons/06_lists.luffy ... 10_train_and_sample.luffy, story.tokens
+  projects/          story_generator, text_classifier, chat_sampler
+scripts/
+  install.sh, install.ps1                  release installers
 tests/
   char_lm.rs                               phase 1 model tests
   cli.rs                                   CLI tests for `luffy run`, errors and help
-  programs.rs                              phase 2 acceptance harness for the 50 example programs
-  ten_errors.rs                            golden tests for the ten most common mistakes
-  tutorial_e2e.rs                          end-to-end run of the five tutorial lessons
-  tensors.rs                               tensor integration tests for backward and grad
-  programs/                                50 `NN_name.luffy` programs plus matching `.out` files
+  programs.rs                              acceptance harness for the 50 programs
+  ten_errors.rs                            golden tests for common mistakes
+  tutorial_e2e.rs                          end-to-end run of lessons 1–10
+  tensors.rs                               tensor integration tests
+  grad_fixtures.rs, llm.rs, memory.rs      gradients, training, planner tests
+  projects.rs, install_scripts.rs          example projects and installer checks
+  programs/                                50 `NN_name.luffy` programs plus `.out` files
 ```
+
+## Install a release
+
+Release assets are not uploaded yet. Once they are on GitHub Releases, install
+from a checkout of this repository:
+
+```powershell
+# Windows (PowerShell)
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+```
+
+```sh
+# Linux
+sh scripts/install.sh
+```
+
+The installers download and unpack `luffy-x86_64-pc-windows-msvc.zip` or
+`luffy-x86_64-unknown-linux-gnu.tar.gz`, then copy the binary into
+`%LOCALAPPDATA%\Luffy\bin` or `~/.local/bin`. Set `LUFFY_RELEASE_URL` to use a
+mirror or a local server, and `LUFFY_INSTALL_DIR` to choose another folder.
 
 ## Tests
 
 ```sh
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
-cargo test
+cargo test --quiet -j 1
 ```
 
-- `cargo test` runs the unit tests, the 50 program tests, the error tests, the
-  tensor integration tests, and the tutorial end-to-end tests. Run the tutorial
-  tests alone with `cargo test --test tutorial_e2e`.
-- The 50 programs in `tests/programs/` double as examples: each `.luffy` file has
-  an expected `.out` file, and `tests/programs.rs` asserts the interpreter prints
-  exactly that. Run one by hand with
-  `cargo run -- run tests/programs/41_caesar_cipher.luffy`.
-- The tensor tests in `tests/tensors.rs` check `backward()`, `grad()`, and the
-  shapes that `Float[...]` and `Int[...]` describe.
-- Tests intentionally use only the std library and the pinned Burn version; no
-  Python or PyTorch is needed to run them.
+- The test suite covers the interpreter, the 50 programs, the ten tutorial
+  lessons, tensor gradients, LLM training/sampling and resume, the memory
+  planner, the three example projects, and the installer scripts.
+- Tests use only the standard library and the pinned Burn version; no Python or
+  PyTorch is needed to run them. Run the tutorial tests alone with
+  `cargo test --test tutorial_e2e`.
 
-## Quick start
+## Quick start from source
 
 Requirements: a recent Rust toolchain (edition 2024; developed on Rust 1.100.1).
-The default build enables Burn's `cuda` and `flex` features, so CUDA with
-`libdevice` is needed for training on a GPU; running Luffy programs does not need a GPU.
+The default build enables Burn's `cuda` and `flex` features. Running Luffy
+programs and CPU training work without a GPU; CUDA is only needed for GPU training.
 
 ```sh
 cargo build --release
 
-# Run a Luffy program
-./target/release/luffy run tests/programs/15_fizzbuzz.luffy
+# Run the ten-lesson tutorial (from the repository root)
+./target/release/luffy run examples/01_hello.luffy
+./target/release/luffy run examples/lessons/10_train_and_sample.luffy
 
-# Run the tensor tests
-cargo test --test tensors
+# Run an example project
+./target/release/luffy run examples/projects/story_generator/story.luffy
 
-# Train the phase 1 prototype language model (defaults shown by --help)
-./target/release/luffy train --steps 3000 --batch 32 --block 128 --dim 128 \
-    --heads 4 --layers 4 --lr 0.001 --seed 1337 --sample 400 \
-    --data data/tinyshakespeare.txt --device auto
+# Run all checks
+cargo test --quiet -j 1
 ```
 
-`--device` accepts `auto`, `cuda` or `flex`. `data/tinyshakespeare.txt` is not
-committed; pass `--data PATH` to use any plain-text corpus.
+The lower-level `luffy train [OPTIONS]` command still trains the phase 1
+character model (`--help` lists its flags); `--device` accepts `auto`, `cuda`, or
+`flex`, and `--data` selects any plain-text corpus.
 
 ## Notes
 
 - Burn is pinned in `Cargo.toml` (`burn = { version = "0.22.1", features = ["cuda", "flex"] }`)
   and `Cargo.lock` pins `llvm-sys` to `231.0.5`; avoid bumping these casually.
-- `luffy build` / AOT compilation, LLM-specific APIs and packaging are later phases
-  of the plan; today the entry points are `luffy run` and `luffy train`.
+- `luffy build` / AOT compilation and user-defined `model` blocks are planned for
+  after 1.0 or pending approval (`docs/PROPOSALS.md`); today the entry points are
+  `luffy run` and `luffy train`.
