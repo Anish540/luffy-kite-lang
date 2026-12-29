@@ -1,5 +1,9 @@
 use crate::lang::error::{LuffyError, Span};
 
+/// The maximum number of brackets that may be open at the same time.
+/// Deeper nesting is a lex error, so the parser never recurses too far.
+const MAX_BRACKET_DEPTH: usize = 64;
+
 /// A token together with its position in the source text.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Token {
@@ -311,6 +315,12 @@ impl Lexer {
             '"' | '\'' => return self.lex_string(c),
             '(' | '[' => {
                 let span = self.here();
+                if self.brackets.len() >= MAX_BRACKET_DEPTH {
+                    return Err(LuffyError::lex(
+                        format!("nested brackets are too deep (max {MAX_BRACKET_DEPTH})"),
+                        span,
+                    ));
+                }
                 self.advance();
                 self.brackets.push((c, span));
                 let kind = if c == '(' {
@@ -603,7 +613,15 @@ impl Lexer {
         let span = Span::new(line, column, (self.column - column).max(1));
         let kind = if is_float {
             match text.parse::<f64>() {
-                Ok(value) => TokenKind::Float(value),
+                Ok(value) => {
+                    if !value.is_finite() {
+                        return Err(LuffyError::lex(
+                            format!("float literal '{text}' is too large (max ~1.8e308)"),
+                            span,
+                        ));
+                    }
+                    TokenKind::Float(value)
+                }
                 Err(_) => {
                     return Err(LuffyError::lex(
                         format!("invalid float literal '{text}'"),
@@ -1592,6 +1610,38 @@ mod tests {
         assert_eq!(
             kinds("x = 1  # trailing"),
             vec![ident("x"), Assign, Int(1), Newline, Eof]
+        );
+    }
+
+    #[test]
+    fn rejects_bracket_nesting_deeper_than_the_limit() {
+        let open = "[".repeat(MAX_BRACKET_DEPTH + 1);
+        let close = "]".repeat(MAX_BRACKET_DEPTH + 1);
+        let source = format!("x = {open}1{close}");
+        let err = lex_err(&source);
+        assert!(
+            err.message.contains("nested brackets are too deep"),
+            "{}",
+            err.message
+        );
+    }
+
+    #[test]
+    fn accepts_bracket_nesting_up_to_the_limit() {
+        let open = "[".repeat(MAX_BRACKET_DEPTH);
+        let close = "]".repeat(MAX_BRACKET_DEPTH);
+        let source = format!("x = {open}1{close}");
+        assert!(!lex_ok(&source).is_empty());
+    }
+
+    #[test]
+    fn rejects_float_literals_that_overflow() {
+        let source = "x = 1e999";
+        let err = lex_err(source);
+        assert!(
+            err.message.contains("float literal '1e999' is too large"),
+            "{}",
+            err.message
         );
     }
 }
