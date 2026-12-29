@@ -745,7 +745,8 @@ cargo test --quiet -j 1
 
 - The test suite covers the interpreter, the 50 programs, the ten tutorial
   lessons, tensor gradients, LLM training/sampling and resume, the memory
-  planner, the three example projects, and the installer scripts.
+  planner, the three example projects, the broken-program test (129 broken
+  programs in `tests/broken_programs.rs`), and the installer scripts.
 - Tests use only the standard library and the pinned Burn version; no Python or
   PyTorch is needed to run them. Run the tutorial tests alone with
   `cargo test --test tutorial_e2e`.
