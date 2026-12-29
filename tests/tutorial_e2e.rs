@@ -9,8 +9,20 @@ const LESSONS: &[&str] = &[
     "05_functions",
 ];
 
+const MORE_LESSONS: &[&str] = &[
+    "06_lists",
+    "07_strings",
+    "08_tensors",
+    "09_tokens_and_model",
+    "10_train_and_sample",
+];
+
 fn examples_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("examples")
+}
+
+fn more_lessons_dir() -> PathBuf {
+    examples_dir().join("lessons")
 }
 
 fn luffy() -> Command {
@@ -73,6 +85,77 @@ fn every_tutorial_lesson_runs_end_to_end() {
         );
         assert_eq!(text(&output.stderr), "", "{name} wrote to stderr");
         assert_eq!(text(&output.stdout), expected, "{name}: wrong output");
+    }
+}
+
+#[test]
+fn more_tutorial_lessons_exist_with_expected_output() {
+    let dir = more_lessons_dir();
+    let mut names: Vec<String> = std::fs::read_dir(&dir)
+        .expect("examples/lessons should exist")
+        .map(|entry| {
+            entry
+                .expect("readable entry")
+                .file_name()
+                .into_string()
+                .expect("utf-8 file name")
+        })
+        .filter_map(|name| name.strip_suffix(".luffy").map(str::to_string))
+        .collect();
+    names.sort();
+
+    let mut wanted: Vec<String> = MORE_LESSONS.iter().map(|name| name.to_string()).collect();
+    wanted.sort();
+    assert_eq!(
+        names, wanted,
+        "examples/lessons/ should hold lessons 6 through 10"
+    );
+
+    for name in &names {
+        let expected = dir.join(format!("{name}.out"));
+        assert!(
+            expected.is_file(),
+            "missing expected output {}",
+            expected.display()
+        );
+    }
+    assert!(
+        dir.join("story.tokens").is_file(),
+        "missing tiny token fixture examples/lessons/story.tokens"
+    );
+}
+
+#[test]
+fn every_more_tutorial_lesson_runs_end_to_end() {
+    for name in MORE_LESSONS {
+        let source_path = more_lessons_dir().join(format!("{name}.luffy"));
+        let expected_path = more_lessons_dir().join(format!("{name}.out"));
+        let source = std::fs::read_to_string(&source_path)
+            .unwrap_or_else(|err| panic!("cannot read {}: {err}", source_path.display()));
+        let expected = std::fs::read_to_string(&expected_path)
+            .unwrap_or_else(|err| panic!("cannot read {}: {err}", expected_path.display()))
+            .replace("\r\n", "\n");
+
+        let actual = luffy::lang::interp::run(&source)
+            .unwrap_or_else(|err| panic!("{name}: {}", err.render(&source)));
+        assert_eq!(actual, expected, "{name}: wrong printed output");
+
+        let output: Output = luffy()
+            .arg("run")
+            .arg(&source_path)
+            .output()
+            .expect("luffy binary should run");
+        assert!(
+            output.status.success(),
+            "{name} failed: {}",
+            text(&output.stderr)
+        );
+        assert_eq!(text(&output.stderr), "", "{name} wrote to stderr");
+        let stdout = text(&output.stdout);
+        assert!(
+            stdout.ends_with(&expected),
+            "{name}: CLI output should end with the lesson output:\n{stdout}"
+        );
     }
 }
 

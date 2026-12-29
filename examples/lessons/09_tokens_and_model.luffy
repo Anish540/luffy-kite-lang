@@ -1,0 +1,7 @@
+# Lesson 9: Load tokens and build a tiny model
+data = tokens("examples/lessons/story.tokens", context=16)
+model = GPT(context=16, dim=16, layers=1, heads=2, seed=7)
+
+text = sample(model, prompt="Once", length=8, seed=7)
+print("Starts with prompt:", text.startswith("Once"))
+print("Sample is ready:", len(text) >= 4)

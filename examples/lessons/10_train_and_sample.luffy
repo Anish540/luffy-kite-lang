@@ -1,0 +1,12 @@
+# Lesson 10: Train and sample
+budget ram=2GB, vram=512MB
+
+data = tokens("examples/lessons/story.tokens", context=16)
+model = GPT(context=16, dim=32, layers=1, heads=2, seed=7)
+
+train(model, data, steps=20, batch=auto, effective=4, lr=0.01, checkpoint=0, log_every=10)
+
+story = sample(model, prompt="Once", length=60, seed=7)
+print("Training steps: 20")
+print("Sample starts with prompt:", story.startswith("Once"))
+print("Sample has new text:", len(story) > len("Once"))

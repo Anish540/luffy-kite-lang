@@ -1,0 +1,12 @@
+# Lesson 7: Clean up text
+sentence = "  Luffy learns to build models  "
+clean = sentence.strip()
+words = clean.split(" ")
+
+print(clean)
+print("Words:", len(words))
+print("Joined with dashes:", "-".join(words))
+print("Upper:", clean.upper())
+print("Starts with Luffy:", clean.startswith("Luffy"))
+print("First word:", clean[:5])
+print("Changed:", clean.replace("models", "small models"))

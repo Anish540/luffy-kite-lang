@@ -1,0 +1,9 @@
+# Lesson 8: Tensors are grids of numbers
+a = tensor([[1.0, 2.0], [3.0, 4.0]])
+identity = tensor([[1.0, 0.0], [0.0, 1.0]])
+
+print("Shape of a:", a.shape())
+print("a times identity:")
+print(matmul(a, identity).tolist())
+print("a plus a:")
+print(add(a, a).tolist())

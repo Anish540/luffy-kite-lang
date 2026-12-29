@@ -1,0 +1,12 @@
+# Lesson 6: Lists hold many values
+planets = ["Mercury", "Venus", "Earth"]
+planets.append("Mars")
+
+print("Planets:", planets)
+print("Count:", len(planets))
+print("First:", planets[0])
+print("Last:", planets[-1])
+
+for planet in planets:
+    if len(planet) > 5:
+        print(planet, "is a long name")
