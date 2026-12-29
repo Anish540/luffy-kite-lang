@@ -18,6 +18,7 @@
 - Estimator tuned so the gate run is within 15% (see below).
 - Phase 6 preparation (2026-12-30): added Phase 4 completion tests in `tests/llm.rs` for stopping at step 5, resuming to step 10 without a loss jump, and sampling from a freshly loaded checkpoint; wrote `docs/PROPOSALS.md` for user-defined `model` blocks (keyword `model`, proposed only).
 - Named the Phase 5 estimator constants in `src/llm.rs`, extended the OOM test to check the batch, checkpointing and estimated-total lines, and documented recalibration steps in `docs/DECISIONS.md`.
+- Added platform install scripts `scripts/install.sh` and `scripts/install.ps1`: `RELEASE_URL` at the top, download and extract only (never run the download), copy `luffy` into a user bin folder; static safety test in `tests/install_scripts.rs`.
 
 ## Phase 5 quality gates
 
