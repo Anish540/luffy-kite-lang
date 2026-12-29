@@ -1,33 +1,33 @@
 # Progress
 
 **Date:** 2026-12-29
-**Current phase:** Phase 3 — types, shapes and tensors (exit checks pass; waiting for human sign-off)
+**Current phase:** Phase 4 — training built-ins (engine done; custom `model` blocks and the 10M TinyStories gate pending)
 
 ## Tasks finished
 
-- PyTorch gradient check for five operations, fixtures in `tests/fixtures/`, Rust fixture test in `tests/grad_fixtures.rs` (commit `cd5e5ea`).
-  - Command: `LUFFY_BIN=.../luffy.exe python benches/pytorch_grad_check.py` (PyTorch `2.16.0+cpu`, tolerance `1e-4` relative confirmed by human).
-  - Max relative errors: matmul `2.164e-7`, softmax `2.215e-7`, layer_norm `7.580e-6`, embedding `9.892e-8`, cross_entropy `1.223e-7`.
-  - Max absolute errors: matmul `7.451e-9`, softmax `1.490e-8`, layer_norm `1.863e-7`, embedding `7.451e-9`, cross_entropy `2.980e-8`.
-- LibTorch benchmark build uses C++20 for LibTorch 2.16 (commit `43aa2b5`).
-  - Luffy command: `./target/release/luffy.exe run benches/luffy_bench.luffy` (whole-process wall, 10 runs, release build dated 2026-12-26, no `src/` changes since).
-  - Luffy: 50 steps, median **54.0 ms** (min 51, max 59); 1.08 ms/step.
-  - LibTorch command (WSL Ubuntu 24.04, LibTorch `2.16.0+cpu` at `/mnt/d/luffy-libtorch/libtorch`):
-    `g++ -O3 -std=c++20 benches/libtorch_bench.cpp -I$LIBTORCH/include -I$LIBTORCH/include/torch/csrc/api/include -L$LIBTORCH/lib -ltorch -ltorch_cpu -lc10 -Wl,-rpath,$LIBTORCH/lib -o libtorch_bench && ./libtorch_bench`
-  - LibTorch: 50 steps, median **71.4 ms** (min 57.8, max 91.8); 1.43 ms/step.
-  - Ratio (median Luffy / LibTorch): **0.76**; Luffy is within the 20% target (best-time ratio 0.88).
+- Phase 3 signed off (human delegated decisions on 2026-12-29); exit results in commit `6a395df`.
+- Phase 4 engine (commit `1bc12fa`):
+  - `src/llm.rs`: `GPT(...)` preset with tied embedding/output weights; byte token files mapped with `memmap2`; `tokens`; `train` with AdamW, warmup+cosine LR, checkpoints and resume; `sample`.
+  - `src/lang/interp.rs` + `src/lang/value.rs`: built-ins `GPT`, `tokens`, `train`, `sample`; keyword count stays 17.
+  - `scripts/prepare_tokens.py`: writes a byte-level token file from text.
+  - `scripts/download_tinystories.py`: downloads TinyStories into gitignored `data/`.
+  - `tests/llm.rs`: 3 tests for token header errors, built-ins, resume loss continuity, config mismatch.
+- Checked GPT preset size: `print(GPT(context=256, dim=384, layers=6))` gives `params=10844160`.
+- Smoke resume: loss at step 12 was `4.5317`; resumed loss at step 13 was `4.5296` (no jump).
 
 ## Quality gates
 
+- Phase 3 checks: PyTorch gradients pass at `1e-4`; LibTorch benchmark ratio `0.76`.
 - `cargo fmt --check`: pass (exit 0)
 - `cargo clippy --all-targets -- -D warnings`: pass (exit 0)
-- `cargo test`: pass (exit 0) — 182 tests (102 unit, 3 `char_lm`, 8 `cli`, 1 `grad_fixtures`, 51 `programs`, 10 `ten_errors`, 4 `tensors`, 3 `tutorial_e2e`)
+- `cargo test`: pass (exit 0) — 185 tests (102 unit, 3 `char_lm`, 8 `cli`, 1 `grad_fixtures`, 3 `llm`, 51 `programs`, 10 `ten_errors`, 4 `tensors`, 3 `tutorial_e2e`)
 
 ## Open questions / blocked
 
-- Human sign-off of Phase 3 is pending (Step A gate). No blocking technical items.
-- Local tools not in the repo: PyTorch venv at `D:\luffy-pyenv`, LibTorch at `D:\luffy-libtorch`.
+- Phase 4 gate not met yet: 10M model has not trained on TinyStories, kill/resume in a live run has not been recorded, and sample output needs human approval.
+- User-defined `model` blocks are not implemented; only the `GPT(...)` preset exists. Ask the human before adding new syntax for model blocks.
+- Tokenizer decision is recorded: byte-level (vocab 256); no BPE.
 
 ## Next task
 
-Human signs off Phase 3 in this file. Then start Phase 4 (training built-ins); first ask the human to choose a byte-level or BPE tokenizer before coding.
+Build release and run `GPT(context=256, dim=384, layers=6)` on TinyStories (download with the script, convert with `prepare_tokens.py`), kill during training, resume from the checkpoint, record loss continuity and a sample, then ask the human to approve the sample and sign off Phase 4.
