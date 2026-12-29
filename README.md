@@ -11,13 +11,13 @@ interpreter. An LLVM release compiler is planned after 1.0.
 | --- | --- | --- |
 | 1 | Tiny character-level GPT prototype in plain Burn (train + generate, CUDA backend) | Done |
 | 2 | Lexer, parser, interpreter, clear error messages with a `fix:` line, `luffy run FILE`, 50 example programs, first five tutorial lessons in `examples/`, end-to-end test in `tests/tutorial_e2e.rs` | Done |
-| 3 | Tensor types, compile-time shape checks, a Burn tensor wrapper with `backward()` and `grad()` | Checks pass; human sign-off pending |
-| 4 | LLM built-ins: byte tokens, `GPT`, `tokens`, `train`, `sample`, checkpoints and resume | Checks pass; tokenizer and sample approval pending |
-| 5 | Memory planner: `budget`, `batch=auto`, gradient accumulation/checkpointing, OOM breakdown | Checks pass; human sign-off pending |
-| 6 | Release 1.0: installers, ten-lesson tutorial, three example projects, language reference, error index, release archives | In progress: docs, scripts and local archives done; GitHub release and 30-minute new-user test pending |
+| 3 | Tensor types, compile-time shape checks, a Burn tensor wrapper with `backward()` and `grad()` | Done (signed off 2026-12-30) |
+| 4 | LLM built-ins: byte tokens, `GPT`, `tokens`, `train`, `sample`, checkpoints and resume | Done (signed off 2026-12-30; byte tokenizer and sample approved) |
+| 5 | Memory planner: `budget`, `batch=auto`, gradient accumulation/checkpointing, OOM breakdown | Done (signed off 2026-12-30) |
+| 6 | Release 1.0: installers, ten-lesson tutorial, three example projects, language reference, error index, release archives | In progress: docs, scripts, licence, and local archives done; GitHub release and 30-minute new-user test pending |
 
-Phases 3–6 await human sign-off; see `docs/PROGRESS.md` for the pending decisions
-(tokenizer, gradient tolerance, sample approval, licence) and current release status.
+Phases 3–5 were signed off by the human on 2026-12-30. Phase 6 remains in progress
+until its exit test and human sign-off; see `docs/PROGRESS.md` for release status.
 
 ## What you can do today
 
@@ -759,6 +759,11 @@ cargo test --quiet -j 1
 The lower-level `luffy train [OPTIONS]` command still trains the phase 1
 character model (`--help` lists its flags); `--device` accepts `auto`, `cuda`, or
 `flex`, and `--data` selects any plain-text corpus.
+
+## Licence
+
+Luffy is dual-licensed under either the MIT License or the Apache License,
+Version 2.0, at your option. See `LICENSE-MIT` and `LICENSE-APACHE`.
 
 ## Notes
 

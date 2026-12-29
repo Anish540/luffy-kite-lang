@@ -24,10 +24,11 @@ LLMs on low-spec PCs.
 
 ## Current phase: 6, Release 1.0
 
-Read `docs/PROGRESS.md` for status. Phase 6 preparation docs, scripts, and local
-release archives exist; GitHub release publication and the 30-minute new-user
-exit test are pending. Do not mark a phase signed off or choose the licence,
-tokenizer, gradient tolerance, or `model` blocks without the human.
+Read `docs/PROGRESS.md` for status. Phases 3–5 are signed off (2026-12-30);
+Phase 6 preparation docs, scripts, licence files, and local release archives
+exist. GitHub release publication and the 30-minute new-user exit test are
+pending, followed by Phase 6 human sign-off. User-defined `model` blocks stay
+deferred unless the human approves them.
 
 ## Working rules
 
