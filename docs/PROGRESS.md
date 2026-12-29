@@ -1,6 +1,6 @@
 # Progress
 
-**Date:** 2026-12-29
+**Date:** 2026-12-30
 **Current phase:** Phase 5 — memory planner (budget line, `batch=auto`, gradient checkpointing, estimator, memory breakdown; Phase 4 gate closed)
 
 ## Tasks finished
@@ -22,6 +22,7 @@
 - Added lessons 6–10 in `examples/lessons/` (lists, strings, tensors, tokens/model, train/sample) with `.out` files and tiny original token fixture `story.tokens`; `tests/tutorial_e2e.rs` now checks both lesson sets.
 - Added three runnable projects under `examples/projects/` with READMEs and tiny original fixtures: `story_generator` (tiny GPT train/sample), `text_classifier` (word-score baseline; trained classifier marked blocked on model blocks), and `chat_sampler` (tiny dialogue continuation); `tests/projects.rs` runs all three.
 - Added `docs/language-reference.md` covering syntax, all 19 keywords, built-ins, methods, tensors/gradients, tokens/GPT/train/sample, the `budget` line, and limits.
+- Added `docs/errors.md` indexing lexer, syntax, compile-time type/shape, runtime, tensor, token/checkpoint, and memory-budget errors with cause and fix; it covers every message asserted by tests.
 
 ## Phase 5 quality gates
 
