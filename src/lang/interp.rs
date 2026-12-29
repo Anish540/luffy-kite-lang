@@ -1,5 +1,7 @@
 use std::cell::RefCell;
 use std::cmp::Ordering;
+use std::io::Write;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use crate::lang::ast::*;
@@ -7,6 +9,7 @@ use crate::lang::env::{self, Env};
 use crate::lang::error::{LuffyError, Span};
 use crate::lang::parser;
 use crate::lang::value::{Function, FunctionParam, Value};
+use crate::llm::{self, LlmConfig, LlmError, ModelHandle};
 use crate::tensor::{FloatTensor, GradStore, IntTensor, TensorDevice, TensorError};
 
 const MAX_RECURSION_DEPTH: usize = 100;
@@ -41,6 +44,10 @@ const BUILTIN_NAMES: &[&str] = &[
     "reshape",
     "shape",
     "tolist",
+    "GPT",
+    "tokens",
+    "train",
+    "sample",
 ];
 
 /// Run Luffy source text from start to finish and return everything it printed.
@@ -657,6 +664,9 @@ impl Interpreter {
         if is_tensor_builtin(name) {
             return call_tensor_builtin(name, args, span);
         }
+        if is_llm_builtin(name) {
+            return self.call_llm_builtin(name, args, span);
+        }
         let EvaluatedArgs {
             positional: args,
             keywords,
@@ -851,6 +861,218 @@ impl Interpreter {
                 span,
             )),
         }
+    }
+
+    fn call_llm_builtin(
+        &mut self,
+        name: &str,
+        args: EvaluatedArgs,
+        span: Span,
+    ) -> Result<Value, LuffyError> {
+        match name {
+            "GPT" => {
+                let slots = resolve_named_args(
+                    args,
+                    &["vocab", "context", "dim", "layers", "heads", "seed"],
+                    name,
+                    span,
+                )?;
+                let vocab = llm_int_arg(&slots[0], "GPT() vocab", 256, span)?;
+                let context = llm_int_arg(&slots[1], "GPT() context", 256, span)?;
+                let dim = llm_int_arg(&slots[2], "GPT() dim", 384, span)?;
+                let layers = llm_int_arg(&slots[3], "GPT() layers", 6, span)?;
+                let heads = match &slots[4] {
+                    None => None,
+                    Some(_) => Some(llm_int_arg(&slots[4], "GPT() heads", 1, span)?),
+                };
+                let seed = llm_int_arg(&slots[5], "GPT() seed", 1337, span)? as u64;
+                let config = LlmConfig::new(vocab, context, dim, layers, heads)
+                    .map_err(|err| llm_to_luffy_error(err, span))?;
+                Ok(Value::Model(Rc::new(RefCell::new(ModelHandle::new(
+                    config, seed,
+                )))))
+            }
+            "tokens" => {
+                let slots = resolve_named_args(args, &["path", "context"], name, span)?;
+                let path = llm_str_arg(&slots[0], "tokens() path", None, span)?;
+                let context = llm_int_arg(&slots[1], "tokens() context", 256, span)?;
+                let data = llm::TokenData::open(std::path::Path::new(&path), context)
+                    .map_err(|err| llm_to_luffy_error(err, span))?;
+                Ok(Value::Tokens(Rc::new(data)))
+            }
+            "train" => {
+                let slots = resolve_named_args(
+                    args,
+                    &[
+                        "model",
+                        "data",
+                        "steps",
+                        "batch",
+                        "lr",
+                        "checkpoint",
+                        "checkpoint_dir",
+                        "seed",
+                        "log_every",
+                    ],
+                    name,
+                    span,
+                )?;
+                let model_value = slots[0].as_ref().ok_or_else(|| {
+                    LuffyError::runtime("train() requires a model and data", span)
+                })?;
+                let Value::Model(model) = model_value else {
+                    return Err(LuffyError::runtime(
+                        format!(
+                            "train() first argument must be a model, got '{}'",
+                            model_value.type_name()
+                        ),
+                        span,
+                    ));
+                };
+                let model = Rc::clone(model);
+                let data_value = slots[1].as_ref().ok_or_else(|| {
+                    LuffyError::runtime("train() requires a model and data", span)
+                })?;
+                let Value::Tokens(data) = data_value else {
+                    return Err(LuffyError::runtime(
+                        format!(
+                            "train() second argument must be tokens(...), got '{}'",
+                            data_value.type_name()
+                        ),
+                        span,
+                    ));
+                };
+                let checkpoint_every = llm_int_arg(&slots[5], "train() checkpoint", 500, span)?;
+                let dir = llm_str_arg(
+                    &slots[6],
+                    "train() checkpoint_dir",
+                    Some("checkpoints"),
+                    span,
+                )?;
+                let options = llm::TrainOptions {
+                    steps: llm_int_arg(&slots[2], "train() steps", 1000, span)?,
+                    batch_size: llm_int_arg(&slots[3], "train() batch", 8, span)?,
+                    learning_rate: llm_float_arg(&slots[4], "train() lr", 3e-4, span)?,
+                    checkpoint_every,
+                    checkpoint_dir: if checkpoint_every == 0 {
+                        None
+                    } else {
+                        Some(PathBuf::from(dir))
+                    },
+                    seed: llm_int_arg(&slots[7], "train() seed", 1337, span)? as u64,
+                    log_every: llm_int_arg(&slots[8], "train() log_every", 10, span)?,
+                    ..llm::TrainOptions::default()
+                };
+                let mut model_ref = model.borrow_mut();
+                let mut log = |line: &str| {
+                    println!("{line}");
+                    let _ = std::io::stdout().flush();
+                };
+                llm::train(&mut model_ref, data, &options, &mut log)
+                    .map_err(|err| llm_to_luffy_error(err, span))?;
+                Ok(Value::None)
+            }
+            "sample" => {
+                let slots = resolve_named_args(
+                    args,
+                    &["model", "prompt", "length", "temperature", "seed"],
+                    name,
+                    span,
+                )?;
+                let model_value = slots[0]
+                    .as_ref()
+                    .ok_or_else(|| LuffyError::runtime("sample() requires a model", span))?;
+                let Value::Model(model) = model_value else {
+                    return Err(LuffyError::runtime(
+                        format!(
+                            "sample() first argument must be a model, got '{}'",
+                            model_value.type_name()
+                        ),
+                        span,
+                    ));
+                };
+                let model = Rc::clone(model);
+                let prompt = llm_str_arg(&slots[1], "sample() prompt", Some(""), span)?;
+                let length = llm_int_arg(&slots[2], "sample() length", 100, span)?;
+                let temperature = llm_float_arg(&slots[3], "sample() temperature", 0.8, span)?;
+                let seed = llm_int_arg(&slots[4], "sample() seed", 1337, span)? as u64;
+                let model_ref = model.borrow();
+                let text = llm::sample_text(
+                    &model_ref.inner,
+                    &model_ref.config,
+                    &prompt,
+                    length,
+                    temperature,
+                    seed,
+                )
+                .map_err(|err| llm_to_luffy_error(err, span))?;
+                Ok(Value::Str(text))
+            }
+            _ => unreachable!("is_llm_builtin only accepts known LLM built-ins"),
+        }
+    }
+}
+
+fn is_llm_builtin(name: &str) -> bool {
+    matches!(name, "GPT" | "tokens" | "train" | "sample")
+}
+
+fn llm_to_luffy_error(err: LlmError, span: Span) -> LuffyError {
+    LuffyError::runtime(err.message, span).with_suggestion(err.fix)
+}
+
+fn llm_int_arg(
+    slot: &Option<Value>,
+    what: &str,
+    default: usize,
+    span: Span,
+) -> Result<usize, LuffyError> {
+    match slot {
+        None => Ok(default),
+        Some(Value::Int(n)) if *n >= 0 => usize::try_from(*n)
+            .map_err(|_| LuffyError::runtime(format!("{what} is too large"), span)),
+        Some(other) => Err(LuffyError::runtime(
+            format!(
+                "{what} must be a non-negative integer, got '{}'",
+                other.type_name()
+            ),
+            span,
+        )),
+    }
+}
+
+fn llm_float_arg(
+    slot: &Option<Value>,
+    what: &str,
+    default: f64,
+    span: Span,
+) -> Result<f64, LuffyError> {
+    match slot {
+        None => Ok(default),
+        Some(value) => numeric(value).ok_or_else(|| {
+            LuffyError::runtime(
+                format!("{what} must be a number, got '{}'", value.type_name()),
+                span,
+            )
+        }),
+    }
+}
+
+fn llm_str_arg(
+    slot: &Option<Value>,
+    what: &str,
+    default: Option<&str>,
+    span: Span,
+) -> Result<String, LuffyError> {
+    match slot {
+        Some(Value::Str(text)) => Ok(text.clone()),
+        None => default
+            .map(str::to_string)
+            .ok_or_else(|| LuffyError::runtime(format!("{what} requires a string"), span)),
+        Some(other) => Err(LuffyError::runtime(
+            format!("{what} must be a string, got '{}'", other.type_name()),
+            span,
+        )),
     }
 }
 

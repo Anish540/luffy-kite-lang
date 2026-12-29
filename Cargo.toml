@@ -5,3 +5,4 @@ edition = "2024"
 
 [dependencies]
 burn = { version = "=0.22.1", features = ["cuda", "flex"] }
+memmap2 = "=0.9.9"

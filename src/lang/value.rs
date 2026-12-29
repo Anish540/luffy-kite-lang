@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use crate::lang::ast::Stmt;
 use crate::lang::env::Env;
+use crate::llm::{ModelHandle, TokenData};
 use crate::tensor::{FloatTensor, GradStore, IntTensor};
 
 /// A runtime value in Luffy.
@@ -17,6 +18,8 @@ pub enum Value {
     FloatTensor(Rc<FloatTensor>),
     IntTensor(Rc<IntTensor>),
     GradStore(Rc<GradStore>),
+    Tokens(Rc<TokenData>),
+    Model(Rc<RefCell<ModelHandle>>),
     Function(Rc<Function>),
 }
 
@@ -55,6 +58,8 @@ impl Value {
             Value::FloatTensor(_) => "FloatTensor",
             Value::IntTensor(_) => "IntTensor",
             Value::GradStore(_) => "GradStore",
+            Value::Tokens(_) => "Tokens",
+            Value::Model(_) => "Model",
             Value::Function(_) => "function",
         }
     }
@@ -69,6 +74,7 @@ impl Value {
             Value::Str(text) => !text.is_empty(),
             Value::List(items) => !items.borrow().is_empty(),
             Value::FloatTensor(_) | Value::IntTensor(_) | Value::GradStore(_) => true,
+            Value::Tokens(_) | Value::Model(_) => true,
             Value::Function(_) => true,
         }
     }
@@ -105,6 +111,22 @@ impl Value {
             Value::FloatTensor(t) => format!("FloatTensor(shape={:?})", t.shape()),
             Value::IntTensor(t) => format!("IntTensor(shape={:?})", t.shape()),
             Value::GradStore(_) => "<GradStore>".to_string(),
+            Value::Tokens(data) => format!(
+                "<Tokens path={:?} tokens={} context={}>",
+                data.path(),
+                data.len(),
+                data.context()
+            ),
+            Value::Model(model) => {
+                let model = model.borrow();
+                format!(
+                    "<Model params={} context={} dim={} layers={}>",
+                    model.parameter_count(),
+                    model.config.context,
+                    model.config.dim,
+                    model.config.layers
+                )
+            }
             Value::Function(function) => format!("<function {}>", function.name),
         }
     }
@@ -131,6 +153,8 @@ impl Value {
             (Value::FloatTensor(a), Value::FloatTensor(b)) => Rc::ptr_eq(a, b),
             (Value::IntTensor(a), Value::IntTensor(b)) => Rc::ptr_eq(a, b),
             (Value::GradStore(a), Value::GradStore(b)) => Rc::ptr_eq(a, b),
+            (Value::Tokens(a), Value::Tokens(b)) => Rc::ptr_eq(a, b),
+            (Value::Model(a), Value::Model(b)) => Rc::ptr_eq(a, b),
             _ => false,
         }
     }
