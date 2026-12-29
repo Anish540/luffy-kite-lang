@@ -1,26 +1,33 @@
 # Progress
 
-**Date:** 2026-12-26
-**Current phase:** Phase 3 — Types, shapes and tensors (implementation done; PyTorch/LibTorch external exit checks pending install)
+**Date:** 2026-12-29
+**Current phase:** Phase 3 — types, shapes and tensors (exit checks pass; waiting for human sign-off)
 
 ## Tasks finished
 
-- `src/tensor/mod.rs`: Burn `0.22.1` wrapper for `create`, `matmul`, `add`, `softmax`, `layer_norm`, `embedding`, `cross_entropy`, `backward()`, and `grad()` with shape checks.
-- `src/types/mod.rs`: type inference (numbers, strings, lists, functions, tensors) and compile-time shape/annotation checks (`Float[...]`, `Int[...]`, `->`), tested in `tests/tensors.rs`.
-- `src/lang/`: optional type/shape annotations (`: Type`, `-> Type`), `ErrorKind::Type`, tensor values, builtins, and methods wired into `luffy run`.
-- `benches/`: added `pytorch_grad_check.py`, `libtorch_bench.cpp`, `luffy_bench.luffy`; measured `target/release/luffy.exe run benches/luffy_bench.luffy` = **223.9 ms** for 50 steps (4.48 ms/step, CPU Flex).
+- PyTorch gradient check for five operations, fixtures in `tests/fixtures/`, Rust fixture test in `tests/grad_fixtures.rs` (commit `cd5e5ea`).
+  - Command: `LUFFY_BIN=.../luffy.exe python benches/pytorch_grad_check.py` (PyTorch `2.16.0+cpu`, tolerance `1e-4` relative confirmed by human).
+  - Max relative errors: matmul `2.164e-7`, softmax `2.215e-7`, layer_norm `7.580e-6`, embedding `9.892e-8`, cross_entropy `1.223e-7`.
+  - Max absolute errors: matmul `7.451e-9`, softmax `1.490e-8`, layer_norm `1.863e-7`, embedding `7.451e-9`, cross_entropy `2.980e-8`.
+- LibTorch benchmark build uses C++20 for LibTorch 2.16 (commit `43aa2b5`).
+  - Luffy command: `./target/release/luffy.exe run benches/luffy_bench.luffy` (whole-process wall, 10 runs, release build dated 2026-12-26, no `src/` changes since).
+  - Luffy: 50 steps, median **54.0 ms** (min 51, max 59); 1.08 ms/step.
+  - LibTorch command (WSL Ubuntu 24.04, LibTorch `2.16.0+cpu` at `/mnt/d/luffy-libtorch/libtorch`):
+    `g++ -O3 -std=c++20 benches/libtorch_bench.cpp -I$LIBTORCH/include -I$LIBTORCH/include/torch/csrc/api/include -L$LIBTORCH/lib -ltorch -ltorch_cpu -lc10 -Wl,-rpath,$LIBTORCH/lib -o libtorch_bench && ./libtorch_bench`
+  - LibTorch: 50 steps, median **71.4 ms** (min 57.8, max 91.8); 1.43 ms/step.
+  - Ratio (median Luffy / LibTorch): **0.76**; Luffy is within the 20% target (best-time ratio 0.88).
 
 ## Quality gates
 
 - `cargo fmt --check`: pass (exit 0)
 - `cargo clippy --all-targets -- -D warnings`: pass (exit 0)
-- `cargo test`: pass (exit 0) — 181 tests (102 unit, 3 `char_lm`, 8 `cli`, 51 `programs`, 10 `ten_errors`, 4 `tensors`, 3 `tutorial_e2e`)
+- `cargo test`: pass (exit 0) — 182 tests (102 unit, 3 `char_lm`, 8 `cli`, 1 `grad_fixtures`, 51 `programs`, 10 `ten_errors`, 4 `tensors`, 3 `tutorial_e2e`)
 
 ## Open questions / blocked
 
-- `torch` (PyTorch) and C++ LibTorch are not installed on Windows or WSL Ubuntu, so the cross-framework `1e-4` PyTorch gradient check and LibTorch comparison benchmark could not run yet (finite-difference gradient checks pass in `tests/tensors.rs`).
-- Confirm `1e-4` relative tolerance target before Phase 3 sign-off.
+- Human sign-off of Phase 3 is pending (Step A gate). No blocking technical items.
+- Local tools not in the repo: PyTorch venv at `D:\luffy-pyenv`, LibTorch at `D:\luffy-libtorch`.
 
 ## Next task
 
-Install PyTorch and LibTorch (or run `benches/pytorch_grad_check.py` and `benches/libtorch_bench.cpp` in an environment with them), record results here, sign off Phase 3, and begin Phase 4.
+Human signs off Phase 3 in this file. Then start Phase 4 (training built-ins); first ask the human to choose a byte-level or BPE tokenizer before coding.

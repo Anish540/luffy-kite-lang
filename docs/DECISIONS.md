@@ -63,6 +63,11 @@ with source caret, and one-line `fix:` hint) for the ten most common mistakes
 9. Index or slice out of range
 10. Division by zero and arithmetic limits
 
+## 2026-12-29 — Phase 3 gradient tolerance and reference versions
+
+**Choice:** Confirm gradient tolerance `1e-4` relative with `1e-5` absolute floor (proposed in master prompt, confirmed by the human). PyTorch reference uses `2.16.0+cpu` (Windows venv at `D:\luffy-pyenv`); C++ benchmark uses LibTorch `2.16.0+cpu` in WSL Ubuntu 24.04 built with `-std=c++20`. Per-op reference gradients are plain-text fixtures in `tests/fixtures/`.
+**Reason:** Phase 3 exit test requires a PyTorch gradient match and a C++ benchmark; the human confirmed the tolerance.
+
 ## 2026-12-26 — Keyword count (17 keywords)
 
 **Choice:** Keep the current 17 keywords in `src/lang/lexer.rs`: `and`, `or`,
