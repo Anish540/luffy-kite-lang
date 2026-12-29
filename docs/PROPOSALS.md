@@ -103,3 +103,13 @@ print(len(sample(tiny, prompt="a", length=20, seed=2)))
    the layer pieces a beginner should see (`Attention`, `MLP`) instead.
 3. Confirm that a `model` block is next-token only for 1.0 (the current
    `train` interface), with other task heads deferred.
+
+### Open questions for interpreter testing (2026-12-30)
+
+1. Should `print()` with no arguments be an error, or should it print an
+   empty line? (Currently an empty line is printed.)
+2. Should an empty program (a file with no statements) be an error, or is
+   it valid? (Currently it is valid.)
+3. Should list literals with mixed element types (for example
+   `[1, "two", [3]]`) be an error, or stay valid? (Currently they are
+   valid.)

@@ -195,3 +195,32 @@ to parse. The renamed program keeps the same behavior and updated expected outpu
 
 **Choice:** Publish `v0.1.0` at `https://github.com/Anish540/luffy-kite-lang/releases/tag/v0.1.0` with `luffy-x86_64-pc-windows-msvc.zip` and `luffy-x86_64-unknown-linux-gnu.tar.gz`; both archives include the binary, `LICENSE-MIT`, `LICENSE-APACHE`, and `README.md`. The installers use `/releases/latest/download` and passed end-to-end against the live GitHub release on Windows and Linux (lessons 01 and 10 matched their `.out` files). Merge `bd66abe` preserves the public repository's initial `main` history, and `main` and `master` both point to it.
 **Reason:** Phase 6 requires public Windows and Linux release binaries with install scripts; `main` is the public default branch, so it carries the release source, and the phase remains open until the 30-minute new-user exit test and human sign-off.
+
+## 2026-12-30 — Lexer robustness for broken programs
+
+**Choice:** The lexer caps open bracket nesting at 64 (`MAX_BRACKET_DEPTH`).
+A source with more than 64 open `(` or `[` brackets fails with a lex error:
+"nested brackets are too deep (max 64)". A float literal that does not parse
+to a finite value (for example `1e999`) also fails with a lex error:
+"float literal '1e999' is too large (max ~1.8e308)". Empty programs and
+list literals with mixed element types stay valid.
+**Reason:** Deeply nested brackets crashed the interpreter with a stack
+overflow (about 50 or more open levels) instead of a Luffy error, and
+`1e999` parsed as infinity. Existing tests (`lang::parser::tests::empty_program_has_no_statements`,
+`lang::interp::tests::builtin_functions`, `lang::interp::tests::method_errors`)
+and the README example (the `students` list) require empty programs and
+mixed-type list literals to be valid, so those were not made errors.
+
+## 2026-12-30 — Broken-program test list
+
+**Choice:** `tests/broken_programs.rs` holds 129 broken sources: unfinished
+lines, unclosed parentheses/brackets/strings, bad indentation, unknown names,
+huge integers, huge floats, index out of range, division by zero, wrong
+argument counts, and unclosed delimiters with 16 to 25 open brackets.
+Two tests run each source: it must make the interpreter return a Luffy
+error (message must contain the three-part format: a header line, the
+source line with a caret, and a one-line `fix:` line), and the same valid
+programs must give the same output on every run.
+**Reason:** The task requires a test with at least 100 broken programs;
+list literals with mixed element types and empty files are intentionally
+valid (see the decision above), so they are not in the broken list.
