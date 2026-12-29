@@ -65,8 +65,8 @@ with source caret, and one-line `fix:` hint) for the ten most common mistakes
 
 ## 2026-12-29 — Phase 3 gradient tolerance and reference versions
 
-**Choice:** Confirm gradient tolerance `1e-4` relative with `1e-5` absolute floor (proposed in master prompt, confirmed by the human). PyTorch reference uses `2.16.0+cpu` (Windows venv at `D:\\luffy-pyenv`); C++ benchmark uses LibTorch `2.16.0+cpu` in WSL Ubuntu 24.04 built with `-std=c++20`. Per-op reference gradients are plain-text fixtures in `tests/fixtures/`.
-**Reason:** Phase 3 exit test requires a PyTorch gradient match and a C++ benchmark; the human confirmed the tolerance.
+**Choice:** Use gradient tolerance `1e-4` relative with `1e-5` absolute floor for the Phase 3 checks. The tolerance remains proposed (as in `docs/MASTER_PROMPT.md`), not confirmed by the human. PyTorch reference uses `2.16.0+cpu` (Windows venv at `D:\luffy-pyenv`); C++ benchmark uses LibTorch `2.16.0+cpu` in WSL Ubuntu 24.04 built with `-std=c++20`. Per-op reference gradients are plain-text fixtures in `tests/fixtures/`.
+**Reason:** Phase 3 exit test requires a PyTorch gradient match and a C++ benchmark; the checks pass under the proposed tolerance, and human confirmation of the tolerance is still pending.
 
 ## 2026-12-26 — Keyword count (17 keywords)
 
@@ -76,15 +76,15 @@ with source caret, and one-line `fix:` hint) for the ten most common mistakes
 **Reason:** 17 is under the 20-keyword target in `docs/MASTER_PROMPT.md` section
 3, so no keywords need to be removed or renamed.
 
-## 2026-12-29 — Phase 3 sign-off
+## 2026-12-29 — Phase 3 results (sign-off pending)
 
-**Choice:** Phase 3 signed off. The human confirmed tolerance `1e-4`, the PyTorch check passed, and the LibTorch benchmark ratio is `0.76` (within the 20% target). The human said to continue and take the remaining decisions while recovering from a wrist injury.
-**Reason:** Both Phase 3 exit checks are recorded in `docs/PROGRESS.md`; the human approved continuing.
+**Choice:** Record the Phase 3 checks: the PyTorch gradient check passes under the proposed tolerance `1e-4`, and the LibTorch benchmark ratio is `0.76` (within the 20% target). Phase 3 is not marked signed off; human confirmation of the tolerance and phase remains pending.
+**Reason:** Both Phase 3 exit checks are recorded in `docs/PROGRESS.md`; the preparation work may continue, but final sign-off belongs to the human.
 
-## 2026-12-29 — Phase 4 tokenizer: byte-level
+## 2026-12-29 — Phase 4 tokenizer: byte-level (provisional)
 
-**Choice:** Byte-level tokenizer with vocab 256. A token file is 6 bytes `LUFFY1`, a 4-byte little-endian vocab size (256), then one byte per token (the UTF-8 bytes of the text).
-**Reason:** No training step is needed, it works for any text, and it matches the Phase 1 character model. BPE is deferred until after 1.0.
+**Choice:** The implemented tokenizer is byte-level with vocab 256. A token file is 6 bytes `LUFFY1`, a 4-byte little-endian vocab size (256), then one byte per token (the UTF-8 bytes of the text). **Status:** provisional; the human has not chosen between byte-level and BPE yet.
+**Reason:** No training step is needed, it works for any text, and it matches the Phase 1 character model. This is the working default for the Phase 4/5 code and tests; BPE is deferred and the final tokenizer choice is pending human approval.
 
 ## 2026-12-29 — Phase 4 syntax: built-in functions, no new keywords
 
@@ -178,3 +178,14 @@ to `store_budget` so LED-style `budget ...` lines no longer collide with a local
 variable named `budget`.
 **Reason:** The lexer now treats `budget` as a keyword, so `budget = 25.0` fails
 to parse. The renamed program keeps the same behavior and updated expected output.
+
+## 2026-12-30 — Phase 6 preparation: provisional defaults and licence TODO
+
+**Status:** pending human decisions; this entry does not mark any phase signed off.
+
+- **Tokenizer:** Byte-level (vocab 256, `LUFFY1` header) is what the implementation and tests currently use, but the choice between byte-level and BPE is provisional and awaits human choice.
+- **PyTorch gradient tolerance:** `1e-4` relative with `1e-5` absolute floor remains proposed as stated in `docs/MASTER_PROMPT.md`; passing gradient checks under it does not replace human confirmation.
+- **Sample approval:** The Phase 4 sample output is provisional; the human has not approved a sample, so the gate result is recorded but sign-off is pending.
+- **Licence:** TODO for the human to choose MIT, Apache-2.0, or both. No project licence is selected and no `LICENSE` file has been added.
+
+**Reason:** `docs/MASTER_PROMPT.md` reserves these choices to the human. Phase 6 preparation records working defaults and status without claiming human sign-off.
