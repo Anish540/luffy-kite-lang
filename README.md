@@ -703,8 +703,20 @@ tests/
 
 ## Install a release
 
-Release assets are not uploaded yet. Once they are on GitHub Releases, install
-from a checkout of this repository:
+The latest release is [v0.1.0](https://github.com/Anish540/luffy-kite-lang/releases/tag/v0.1.0).
+Install it directly:
+
+```powershell
+# Windows (PowerShell)
+powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/Anish540/luffy-kite-lang/main/scripts/install.ps1 | iex"
+```
+
+```sh
+# Linux
+curl -fsSL https://raw.githubusercontent.com/Anish540/luffy-kite-lang/main/scripts/install.sh | sh
+```
+
+Or run the scripts from a checkout of this repository:
 
 ```powershell
 # Windows (PowerShell)

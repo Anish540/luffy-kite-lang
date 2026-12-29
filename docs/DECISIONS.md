@@ -190,3 +190,8 @@ to parse. The renamed program keeps the same behavior and updated expected outpu
 - **Model blocks:** Keep deferred; the language keeps 19 keywords and `docs/PROPOSALS.md` remains a proposal. The text classifier stays a word-score baseline.
 
 **Reason:** `docs/MASTER_PROMPT.md` reserves licence, sign-off, tokenizer, tolerance, sample approval, and keyword changes to the human; the human gave these answers on 2026-12-30.
+
+## 2026-12-30 — Release v0.1.0 published
+
+**Choice:** Publish `v0.1.0` at `https://github.com/Anish540/luffy-kite-lang/releases/tag/v0.1.0` with `luffy-x86_64-pc-windows-msvc.zip` and `luffy-x86_64-unknown-linux-gnu.tar.gz`; both archives include the binary, `LICENSE-MIT`, `LICENSE-APACHE`, and `README.md`. The installers use `/releases/latest/download` and passed end-to-end against the live GitHub release on Windows and Linux (lessons 01 and 10 matched their `.out` files). Merge `bd66abe` preserves the public repository's initial `main` history, and `main` and `master` both point to it.
+**Reason:** Phase 6 requires public Windows and Linux release binaries with install scripts; `main` is the public default branch, so it carries the release source, and the phase remains open until the 30-minute new-user exit test and human sign-off.
