@@ -123,15 +123,35 @@ limit and a 4 GB VRAM limit (real or simulated). The human delegated decisions o
 
 ### Phase 5 estimator constants
 
-**Choice:** Per-parameter byte costs: 4 bytes per parameter for weights, 4 for
-gradients, 8 for optimizer state (two AdamW moment estimates). Base overhead
-20 MiB. Activation bytes per sample use a per-block constant tuned to 29 for the
-hidden-size term, plus attention-score storage, then 4 bytes per float. Gradient
-checkpointing multiplies activation bytes by 92/100 (an 8% reduction), matching
-Burn's `Balanced` checkpointing behavior on this transformer.
-**Reason:** Calibration against measured peak memory on several small and medium
-models, and a final gate run that landed at −1.2% error for a 10M-parameter
-model on release.
+**Choice:** The planner in `src/llm.rs` uses these named constants:
+- Weights: 4 bytes per parameter (f32); gradients: 4 bytes per parameter;
+  optimizer state: 8 bytes per parameter (two AdamW moment estimates).
+- `BASE_OVERHEAD_BYTES`: 20 MiB for the runtime, token buffers, and allocator
+  slack. This is the fixed cost that does not grow with the model or batch.
+- `PER_LAYER_HIDDEN_FLOATS`: 29 floats per layer per token at hidden size
+  `context * dim`, covering norms, q/k/v projections, attention output,
+  feed-forward intermediate, and residuals. Attention scores add
+  `2 * context * 4 * dim + heads * context * context` floats per layer, all at
+  4 bytes per float.
+- `CHECKPOINT_ACTIVATION_PERCENT`: 92, so gradient checkpointing keeps 92% of
+  the activation estimate (an 8% reduction), matching Burn's `Balanced`
+  checkpointing behavior on this transformer.
+**Reason:** Calibrated against measured peak memory on small and medium models,
+and a final gate run on Windows CPU Flex with Burn 0.22.1 that landed at −1.2%
+error for a 10M-parameter model in release (estimated 923.5 MB, measured
+934.2 MB).
+
+**Recalibrating for new hardware or Burn versions:** these numbers are empirical
+for Burn 0.22.1 Flex CPU; CUDA, a different Burn version, another transformer
+layer, or a different allocator can shift the measured peak. Check the gate
+program in release and read the
+`memory: estimated peak ..., measured process peak ... (error ...%)` line.
+Adjust `BASE_OVERHEAD_BYTES` first for a constant offset, then
+`PER_LAYER_HIDDEN_FLOATS` for error that grows with model size or batch, then
+`CHECKPOINT_ACTIVATION_PERCENT` if checkpointed runs drift. Re-run the gate and
+`cargo test --test memory` after each change; keep the error within 15% and
+record the new numbers and machine/backend here. Do not silently keep these
+constants when the backend changes.
 
 ### Phase 5 VRAM simulation and unsafe FFI
 

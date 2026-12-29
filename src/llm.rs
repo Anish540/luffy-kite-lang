@@ -549,6 +549,11 @@ fn read_checkpoint_state(path: &Path) -> Result<CheckpointState, LlmError> {
 
 const BYTES_PER_FLOAT: u64 = 4;
 const MIB: u64 = 1024 * 1024;
+// Planner constants calibrated for Burn 0.22.1 Flex CPU. Recalibrate with the
+// gate program and update docs/DECISIONS.md when the backend or hardware changes.
+const BASE_OVERHEAD_BYTES: u64 = 20 * MIB;
+const PER_LAYER_HIDDEN_FLOATS: u64 = 29;
+const CHECKPOINT_ACTIVATION_PERCENT: u64 = 92;
 
 fn human_bytes(bytes: u64) -> String {
     let b = bytes as f64;
@@ -751,12 +756,12 @@ fn activation_bytes_per_sample(config: &LlmConfig, checkpointing: bool) -> u64 {
     // Saved activations per block: norms, q/k/v projections, attention output,
     // feed-forward intermediate and residuals. The constants are calibrated
     // against measured peak memory in tests/memory.rs.
-    let per_layer_floats = 29 * hidden + 2 * ctx * (dim * 4) + attn_scores;
+    let per_layer_floats = PER_LAYER_HIDDEN_FLOATS * hidden + 2 * ctx * (dim * 4) + attn_scores;
     let mut bytes = layers * per_layer_floats * BYTES_PER_FLOAT;
     if checkpointing {
         // Burn's Balanced strategy recomputes cheap memory-bound ops, which
         // lowers peak activation memory by roughly 8% for this transformer.
-        bytes = bytes * 92 / 100;
+        bytes = bytes * CHECKPOINT_ACTIVATION_PERCENT / 100;
     }
     bytes
 }
@@ -789,7 +794,7 @@ fn memory_error(
         human_bytes(optimizer_bytes),
         requested_batch,
         if checkpointing { "on" } else { "off" },
-        human_bytes(add(actual_activation, 20 * MIB)),
+        human_bytes(add(actual_activation, BASE_OVERHEAD_BYTES)),
         human_bytes(capacity),
         human_bytes(needed_bytes)
     );
@@ -823,7 +828,7 @@ fn plan_memory(
     let weights_bytes = params * BYTES_PER_FLOAT;
     let grads_bytes = params * BYTES_PER_FLOAT;
     let optimizer_bytes = params * 2 * BYTES_PER_FLOAT;
-    let base_overhead = 20 * MIB;
+    let base_overhead = BASE_OVERHEAD_BYTES;
     let static_bytes = weights_bytes + grads_bytes + optimizer_bytes + base_overhead;
     let act_no = activation_bytes_per_sample(config, false).max(1);
     let act_ck = activation_bytes_per_sample(config, true).max(1);
