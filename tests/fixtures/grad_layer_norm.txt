@@ -1,0 +1,15 @@
+op: layer_norm
+source_begin
+x = tensor([[0.2, -0.4, 0.7, 0.1], [0.9, 0.3, -0.5, 0.6]], requires_grad=True)
+gamma = tensor([1.2, 0.8, 1.1, 0.7], requires_grad=True)
+beta = tensor([0.1, -0.2, 0.3, 0.0], requires_grad=True)
+normed = layer_norm(x, gamma, beta, 1e-5)
+loss = cross_entropy(normed, int_tensor([1, 2]))
+grads = loss.backward()
+print(grads.grad(x).tolist())
+print(grads.grad(gamma).tolist())
+print(grads.grad(beta).tolist())
+source_end
+grad x: 0.0488139391 -0.07645908 -0.0717301071 0.0993752629 0.052716136 0.135450304 -0.0226071477 -0.165559232
+grad gamma: 0.354955494 0.680149019 1.26998568 0.0509699322
+grad beta: 0.386435151 -0.425470293 -0.121998399 0.161033571
