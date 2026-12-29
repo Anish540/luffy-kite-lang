@@ -14,10 +14,12 @@ interpreter. An LLVM release compiler is planned after 1.0.
 | 3 | Tensor types, compile-time shape checks, a Burn tensor wrapper with `backward()` and `grad()` | Done (signed off 2026-12-30) |
 | 4 | LLM built-ins: byte tokens, `GPT`, `tokens`, `train`, `sample`, checkpoints and resume | Done (signed off 2026-12-30; byte tokenizer and sample approved) |
 | 5 | Memory planner: `budget`, `batch=auto`, gradient accumulation/checkpointing, OOM breakdown | Done (signed off 2026-12-30) |
-| 6 | Release 1.0: installers, ten-lesson tutorial, three example projects, language reference, error index, release archives | In progress: docs, scripts, licence, and local archives done; GitHub release and 30-minute new-user test pending |
+| 6 | Release 1.0: installers, ten-lesson tutorial, three example projects, language reference, error index, release archives | Release v0.1.0 published; 30-minute fresh-user exit test pending |
 
-Phases 3–5 were signed off by the human on 2026-12-30. Phase 6 remains in progress
-until its exit test and human sign-off; see `docs/PROGRESS.md` for release status.
+Phases 3–5 were signed off by the human on 2026-12-30. Release v0.1.0 is
+published at [GitHub Releases](https://github.com/Anish540/luffy-kite-lang/releases/tag/v0.1.0);
+the fresh-user exit test and Phase 6 sign-off are pending. See `docs/PROGRESS.md`
+for details.
 
 ## What you can do today
 
