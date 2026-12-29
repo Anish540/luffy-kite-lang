@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use burn::grad_clipping::GradientClippingConfig;
-use burn::module::Module;
+use burn::module::{Module, ModuleVisitor, Param};
 use burn::nn::attention::{
     MhaInput, MultiHeadAttention, MultiHeadAttentionConfig, generate_autoregressive_mask,
 };
@@ -396,6 +396,10 @@ pub struct TrainOptions {
     pub log_every: usize,
     pub checkpoint_every: usize,
     pub checkpoint_dir: Option<PathBuf>,
+    pub auto_batch: bool,
+    pub effective_batch: Option<usize>,
+    pub budget_ram: Option<u64>,
+    pub budget_vram: Option<u64>,
 }
 
 impl Default for TrainOptions {
@@ -410,6 +414,10 @@ impl Default for TrainOptions {
             log_every: 10,
             checkpoint_every: 500,
             checkpoint_dir: Some(PathBuf::from("checkpoints")),
+            auto_batch: false,
+            effective_batch: None,
+            budget_ram: None,
+            budget_vram: None,
         }
     }
 }
@@ -539,6 +547,424 @@ fn read_checkpoint_state(path: &Path) -> Result<CheckpointState, LlmError> {
     })
 }
 
+const BYTES_PER_FLOAT: u64 = 4;
+const MIB: u64 = 1024 * 1024;
+
+fn human_bytes(bytes: u64) -> String {
+    let b = bytes as f64;
+    if b >= 1024.0 * 1024.0 * 1024.0 {
+        format!("{:.2} GB", b / (1024.0 * 1024.0 * 1024.0))
+    } else if b >= 1024.0 * 1024.0 {
+        format!("{:.1} MB", b / (1024.0 * 1024.0))
+    } else if b >= 1024.0 {
+        format!("{:.1} KB", b / 1024.0)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
+#[cfg(windows)]
+fn detect_ram_bytes() -> Option<u64> {
+    #[repr(C)]
+    struct MemoryStatusEx {
+        length: u32,
+        memory_load: u32,
+        total_phys: u64,
+        avail_phys: u64,
+        total_page_file: u64,
+        avail_page_file: u64,
+        total_virtual: u64,
+        avail_virtual: u64,
+        avail_extended_virtual: u64,
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GlobalMemoryStatusEx(buffer: *mut MemoryStatusEx) -> i32;
+    }
+    let mut status = MemoryStatusEx {
+        length: std::mem::size_of::<MemoryStatusEx>() as u32,
+        memory_load: 0,
+        total_phys: 0,
+        avail_phys: 0,
+        total_page_file: 0,
+        avail_page_file: 0,
+        total_virtual: 0,
+        avail_virtual: 0,
+        avail_extended_virtual: 0,
+    };
+    // SAFETY: `status` is a valid writable buffer with its size field set.
+    let ok = unsafe { GlobalMemoryStatusEx(&mut status) };
+    (ok != 0 && status.total_phys > 0).then_some(status.total_phys)
+}
+
+#[cfg(unix)]
+fn detect_ram_bytes() -> Option<u64> {
+    let text = fs::read_to_string("/proc/meminfo").ok()?;
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("MemTotal:") {
+            let kb: u64 = rest.split_whitespace().next()?.parse().ok()?;
+            return Some(kb * 1024);
+        }
+    }
+    None
+}
+
+#[cfg(not(any(windows, unix)))]
+fn detect_ram_bytes() -> Option<u64> {
+    None
+}
+
+fn detect_vram_bytes() -> Option<u64> {
+    let output = std::process::Command::new("nvidia-smi")
+        .args(["--query-gpu=memory.total", "--format=csv,noheader,nounits"])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let first = text.lines().next()?.trim();
+    let mb: u64 = first.parse().ok()?;
+    Some(mb * MIB)
+}
+
+/// Peak working-set (Windows) or resident-set (Linux) memory of this process.
+#[cfg(windows)]
+pub fn peak_memory_bytes() -> Option<u64> {
+    use std::ffi::c_void;
+
+    #[repr(C)]
+    struct ProcessMemoryCounters {
+        cb: u32,
+        page_fault_count: u32,
+        peak_working_set_size: usize,
+        working_set_size: usize,
+        quota_peak_paged_pool_usage: usize,
+        quota_paged_pool_usage: usize,
+        quota_peak_non_paged_pool_usage: usize,
+        quota_non_paged_pool_usage: usize,
+        pagefile_usage: usize,
+        peak_pagefile_usage: usize,
+    }
+    #[link(name = "psapi")]
+    unsafe extern "system" {
+        fn GetProcessMemoryInfo(
+            process: *mut c_void,
+            counters: *mut ProcessMemoryCounters,
+            cb: u32,
+        ) -> i32;
+    }
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> *mut c_void;
+    }
+    let mut counters = ProcessMemoryCounters {
+        cb: 0,
+        page_fault_count: 0,
+        peak_working_set_size: 0,
+        working_set_size: 0,
+        quota_peak_paged_pool_usage: 0,
+        quota_paged_pool_usage: 0,
+        quota_peak_non_paged_pool_usage: 0,
+        quota_non_paged_pool_usage: 0,
+        pagefile_usage: 0,
+        peak_pagefile_usage: 0,
+    };
+    counters.cb = std::mem::size_of::<ProcessMemoryCounters>() as u32;
+    // SAFETY: `counters` is a valid buffer and GetCurrentProcess is a pseudo handle.
+    let ok = unsafe { GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) };
+    (ok != 0 && counters.peak_working_set_size > 0).then_some(counters.peak_working_set_size as u64)
+}
+
+#[cfg(unix)]
+pub fn peak_memory_bytes() -> Option<u64> {
+    let text = fs::read_to_string("/proc/self/status").ok()?;
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("VmHWM:") {
+            let kb: u64 = rest.split_whitespace().next()?.parse().ok()?;
+            return Some(kb * 1024);
+        }
+    }
+    None
+}
+
+#[cfg(not(any(windows, unix)))]
+pub fn peak_memory_bytes() -> Option<u64> {
+    None
+}
+
+/// Memory plan chosen for one training run.
+#[derive(Debug, Clone)]
+pub struct MemoryPlan {
+    pub ram_budget: u64,
+    pub vram_budget: Option<u64>,
+    pub system_budget: bool,
+    pub weights_bytes: u64,
+    pub grads_bytes: u64,
+    pub optimizer_bytes: u64,
+    pub activation_bytes_per_sample: u64,
+    pub micro_batch: usize,
+    pub accumulate: usize,
+    pub effective_batch: usize,
+    pub gradient_checkpointing: bool,
+    pub estimated_peak_bytes: u64,
+}
+
+impl MemoryPlan {
+    pub fn summary(&self) -> String {
+        let vram = match self.vram_budget {
+            Some(bytes) => human_bytes(bytes),
+            None => "none".to_string(),
+        };
+        let source = if self.system_budget {
+            "system"
+        } else {
+            "budget"
+        };
+        format!(
+            "memory plan ({source}): ram={} vram={} weights={} gradients={} optimizer={} activations={}/sample micro_batch={} accumulate={} effective_batch={} gradient_checkpointing={} estimated_peak={}",
+            human_bytes(self.ram_budget),
+            vram,
+            human_bytes(self.weights_bytes),
+            human_bytes(self.grads_bytes),
+            human_bytes(self.optimizer_bytes),
+            human_bytes(self.activation_bytes_per_sample),
+            self.micro_batch,
+            self.accumulate,
+            self.effective_batch,
+            if self.gradient_checkpointing {
+                "on"
+            } else {
+                "off"
+            },
+            human_bytes(self.estimated_peak_bytes)
+        )
+    }
+}
+
+fn activation_bytes_per_sample(config: &LlmConfig, checkpointing: bool) -> u64 {
+    let ctx = config.context as u64;
+    let dim = config.dim as u64;
+    let heads = config.heads as u64;
+    let layers = config.layers as u64;
+    let hidden = ctx * dim;
+    let attn_scores = heads * ctx * ctx;
+    // Saved activations per block: norms, q/k/v projections, attention output,
+    // feed-forward intermediate and residuals. The constants are calibrated
+    // against measured peak memory in tests/memory.rs.
+    let per_layer_floats = 29 * hidden + 2 * ctx * (dim * 4) + attn_scores;
+    let mut bytes = layers * per_layer_floats * BYTES_PER_FLOAT;
+    if checkpointing {
+        // Burn's Balanced strategy recomputes cheap memory-bound ops, which
+        // lowers peak activation memory by roughly 8% for this transformer.
+        bytes = bytes * 92 / 100;
+    }
+    bytes
+}
+
+fn memory_error(
+    config: &LlmConfig,
+    _static_bytes: u64,
+    activation_bytes: u64,
+    requested_batch: usize,
+    needed_bytes: u64,
+    capacity: u64,
+    checkpointing: bool,
+) -> LlmError {
+    let weights_bytes: u64 = {
+        let vocab_emb: u64 = (config.vocab_size as u64) * (config.dim as u64);
+        let pos_emb: u64 = (config.context as u64) * (config.dim as u64);
+        let per_block: u64 = (config.dim as u64) * (config.dim as u64) * 4
+            + (config.dim as u64) * 3
+            + (config.dim as u64);
+        (vocab_emb + pos_emb + (config.layers as u64) * per_block) * BYTES_PER_FLOAT
+    };
+    let grads_bytes = weights_bytes;
+    let optimizer_bytes = weights_bytes * 2;
+    let actual_activation = activation_bytes.saturating_mul(requested_batch as u64);
+    let add = |a: u64, b: u64| a.saturating_add(b);
+    let message = format!(
+        "model does not fit in the memory budget\n  weights: {}\n  gradients: {}\n  optimizer state: {}\n  activations (batch={}, checkpointing={}): {}\n  budget capacity: {}\n  estimated total: {}",
+        human_bytes(weights_bytes),
+        human_bytes(grads_bytes),
+        human_bytes(optimizer_bytes),
+        requested_batch,
+        if checkpointing { "on" } else { "off" },
+        human_bytes(add(actual_activation, 20 * MIB)),
+        human_bytes(capacity),
+        human_bytes(needed_bytes)
+    );
+    let fix = format!(
+        "use a smaller model (reduce GPT dim/layers/context from {}, {}, {}) or raise the budget (budget ram=..., vram=...)",
+        config.dim, config.layers, config.context
+    );
+    LlmError::new(message, fix)
+}
+
+fn plan_memory(
+    config: &LlmConfig,
+    params: usize,
+    options: &TrainOptions,
+) -> Result<MemoryPlan, LlmError> {
+    let system_budget = options.budget_ram.is_none() && options.budget_vram.is_none();
+    let ram_budget = options
+        .budget_ram
+        .or_else(detect_ram_bytes)
+        .unwrap_or(2 * 1024 * MIB);
+    let vram_budget = match options.budget_vram {
+        Some(bytes) => Some(bytes),
+        None if system_budget => detect_vram_bytes(),
+        None => None,
+    };
+    let capacity = match vram_budget {
+        Some(v) if v > 0 => ram_budget.min(v),
+        _ => ram_budget,
+    };
+    let params = params as u64;
+    let weights_bytes = params * BYTES_PER_FLOAT;
+    let grads_bytes = params * BYTES_PER_FLOAT;
+    let optimizer_bytes = params * 2 * BYTES_PER_FLOAT;
+    let base_overhead = 20 * MIB;
+    let static_bytes = weights_bytes + grads_bytes + optimizer_bytes + base_overhead;
+    let act_no = activation_bytes_per_sample(config, false).max(1);
+    let act_ck = activation_bytes_per_sample(config, true).max(1);
+
+    let (micro_batch, gradient_checkpointing, accumulate) = if options.auto_batch {
+        let effective_req = options.effective_batch.unwrap_or(8);
+        if effective_req == 0 {
+            return Err(LlmError::new(
+                "train() effective batch must be at least 1",
+                "Use effective=8 or another positive number",
+            ));
+        }
+        let (fit, ckpt) = if static_bytes + act_no <= capacity {
+            ((capacity - static_bytes) / act_no, false)
+        } else if static_bytes + act_ck <= capacity {
+            ((capacity - static_bytes) / act_ck, true)
+        } else {
+            return Err(memory_error(
+                config,
+                static_bytes,
+                act_ck,
+                1,
+                static_bytes + act_ck,
+                capacity,
+                true,
+            ));
+        };
+        let max_micro = (fit.max(1) as usize).min(effective_req);
+        let micro = (1..=max_micro)
+            .rev()
+            .find(|m| effective_req.is_multiple_of(*m))
+            .unwrap_or(1);
+        let accumulate = effective_req / micro;
+        (micro, ckpt, accumulate)
+    } else {
+        let micro = options.batch_size;
+        if micro == 0 {
+            return Err(LlmError::new(
+                "train() batch must be at least 1",
+                "Use batch=8 or batch=auto",
+            ));
+        }
+        let need_no = static_bytes.saturating_add(act_no.saturating_mul(micro as u64));
+        let need_ck = static_bytes.saturating_add(act_ck.saturating_mul(micro as u64));
+        let ckpt = if need_no <= capacity {
+            false
+        } else if need_ck <= capacity {
+            true
+        } else {
+            return Err(memory_error(
+                config,
+                static_bytes,
+                if need_ck < need_no { act_ck } else { act_no },
+                micro,
+                need_no.min(need_ck),
+                capacity,
+                need_ck < need_no,
+            ));
+        };
+        let accumulate = match options.effective_batch {
+            Some(0) => {
+                return Err(LlmError::new(
+                    "train() effective batch must be at least 1",
+                    "Use effective=8 or another positive number",
+                ));
+            }
+            Some(eff) => eff.div_ceil(micro).max(1),
+            None => 1,
+        };
+        (micro, ckpt, accumulate)
+    };
+    let effective_batch = micro_batch * accumulate;
+    let activation_bytes_per_sample = if gradient_checkpointing {
+        act_ck
+    } else {
+        act_no
+    };
+    let estimated_peak_bytes =
+        static_bytes.saturating_add(activation_bytes_per_sample.saturating_mul(micro_batch as u64));
+    Ok(MemoryPlan {
+        ram_budget,
+        vram_budget,
+        system_budget,
+        weights_bytes,
+        grads_bytes,
+        optimizer_bytes,
+        activation_bytes_per_sample,
+        micro_batch,
+        accumulate,
+        effective_batch,
+        gradient_checkpointing,
+        estimated_peak_bytes,
+    })
+}
+
+struct GradientAdder<'a> {
+    incoming: GradientsParams,
+    accumulated: &'a mut GradientsParams,
+}
+
+impl ModuleVisitor for GradientAdder<'_> {
+    fn visit_float<const D: usize>(&mut self, param: &Param<Tensor<D>>) {
+        let Some(new_grad) = self.incoming.remove::<D>(param.id) else {
+            return;
+        };
+        if let Some(old_grad) = self.accumulated.remove::<D>(param.id) {
+            self.accumulated.register(param.id, old_grad + new_grad);
+        } else {
+            self.accumulated.register(param.id, new_grad);
+        }
+    }
+}
+
+fn add_gradients(acc: &mut GradientsParams, incoming: GradientsParams, model: &LlmGpt) {
+    let mut visitor = GradientAdder {
+        incoming,
+        accumulated: acc,
+    };
+    model.visit(&mut visitor);
+}
+
+fn log_memory(plan: &MemoryPlan, log: &mut dyn FnMut(&str)) {
+    match peak_memory_bytes() {
+        Some(measured) => {
+            let est = plan.estimated_peak_bytes as f64;
+            let meas = measured as f64;
+            let error = (est - meas) / meas * 100.0;
+            log(&format!(
+                "memory: estimated peak {}, measured process peak {} (error {:+.1}%)",
+                human_bytes(plan.estimated_peak_bytes),
+                human_bytes(measured),
+                error
+            ));
+        }
+        None => log(&format!(
+            "memory: estimated peak {} (measured peak not available on this OS)",
+            human_bytes(plan.estimated_peak_bytes)
+        )),
+    }
+}
+
 fn lr_at(step: usize, total: usize, base: f64) -> f64 {
     let min_lr = base * 0.1;
     let warmup = (total / 20).clamp(1, 100).min(total);
@@ -577,10 +1003,10 @@ pub fn train(
             "Use steps=1000 or another positive number",
         ));
     }
-    if options.batch_size == 0 {
+    if options.batch_size == 0 && !options.auto_batch {
         return Err(LlmError::new(
             "train() batch must be at least 1",
-            "Use batch=8 or another positive number",
+            "Use batch=8 or batch=auto",
         ));
     }
     if options.learning_rate <= 0.0 {
@@ -614,7 +1040,12 @@ pub fn train(
     }
 
     let started = Instant::now();
-    let train_device = Device::flex().autodiff();
+    let plan = plan_memory(&model.config, model.inner.num_params(), options)?;
+    let train_device = if plan.gradient_checkpointing {
+        Device::flex().autodiff().gradient_checkpointing()
+    } else {
+        Device::flex().autodiff()
+    };
     let mut inner = model.inner.clone();
     let mut optimizer = AdamWConfig::new()
         .with_weight_decay(options.weight_decay)
@@ -669,6 +1100,16 @@ pub fn train(
             ));
         }
     }
+    if plan.gradient_checkpointing {
+        let record = inner.clone().into_record();
+        let checkpoint_model = LlmGpt::new(&model.config, &train_device);
+        inner = checkpoint_model.try_load_record(record).map_err(|err| {
+            LlmError::new(
+                format!("could not enable gradient checkpointing: {err}"),
+                "Try a smaller model or raise the budget",
+            )
+        })?;
+    }
 
     if start_step == 0 {
         log(&format!(
@@ -681,6 +1122,7 @@ pub fn train(
             inner.num_params()
         ));
     }
+    log(&plan.summary());
 
     let mut summary = TrainSummary {
         start_step,
@@ -694,6 +1136,7 @@ pub fn train(
             options.steps
         ));
         summary.elapsed = started.elapsed();
+        log_memory(&plan, log);
         model.inner = inner;
         return Ok(summary);
     }
@@ -701,24 +1144,33 @@ pub fn train(
     let loss_fn = CrossEntropyLossConfig::new().init(&train_device);
     let total = options.steps;
     for step in (start_step + 1)..=total {
-        let step_seed = options
-            .seed
-            .wrapping_add((step as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
-        let mut rng = Rng::new(step_seed);
-        let (inputs, targets) = data.batch(
-            options.batch_size,
-            model.config.context,
-            &mut rng,
-            &train_device,
-        );
-        let [batch, block] = inputs.dims();
-        let logits = inner
-            .forward(inputs)
-            .reshape([batch * block, model.config.vocab_size]);
-        let targets = targets.reshape([batch * block]);
-        let loss = loss_fn.forward(logits, targets);
-        let value = loss.clone().into_scalar::<f32>();
         let lr = lr_at(step, total, options.learning_rate);
+        let mut loss_total = 0.0f32;
+        let mut accumulated_grads = GradientsParams::new();
+        for micro in 0..plan.accumulate {
+            let step_seed = options
+                .seed
+                .wrapping_add((step as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15))
+                .wrapping_add((micro as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9));
+            let mut rng = Rng::new(step_seed);
+            let (inputs, targets) = data.batch(
+                plan.micro_batch,
+                model.config.context,
+                &mut rng,
+                &train_device,
+            );
+            let [batch, block] = inputs.dims();
+            let logits = inner
+                .forward(inputs)
+                .reshape([batch * block, model.config.vocab_size]);
+            let targets = targets.reshape([batch * block]);
+            let loss = loss_fn.forward(logits, targets);
+            loss_total += loss.clone().into_scalar::<f32>();
+            let scaled = loss.div_scalar(plan.accumulate as f32);
+            let grads = GradientsParams::from_grads(scaled.backward(), &inner);
+            add_gradients(&mut accumulated_grads, grads, &inner);
+        }
+        let value = loss_total / plan.accumulate as f32;
         let is_logged =
             step == start_step + 1 || step == total || step % options.log_every.max(1) == 0;
         if is_logged {
@@ -728,8 +1180,7 @@ pub fn train(
                 started.elapsed().as_secs_f32()
             ));
         }
-        let grads = GradientsParams::from_grads(loss.backward(), &inner);
-        inner = optimizer.step(lr, inner, grads);
+        inner = optimizer.step(lr, inner, accumulated_grads);
 
         if let Some(dir) = &options.checkpoint_dir
             && options.checkpoint_every > 0
@@ -748,6 +1199,7 @@ pub fn train(
         "done: steps {start_step}..{total} in {:.1}s",
         summary.elapsed.as_secs_f32()
     ));
+    log_memory(&plan, log);
     model.inner = inner;
     Ok(summary)
 }

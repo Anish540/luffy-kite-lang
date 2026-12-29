@@ -111,6 +111,7 @@ impl Parser {
             TokenKind::While => self.parse_while(),
             TokenKind::For => self.parse_for(),
             TokenKind::Def => self.parse_def(),
+            TokenKind::Budget => self.parse_budget(),
             TokenKind::Return => {
                 let keyword = self.advance();
                 let value = if self.at_unit(&TokenKind::Newline) {
@@ -163,6 +164,102 @@ impl Parser {
             TokenKind::Eof => Err(LuffyError::syntax("unexpected end of file", token.span)),
             _ => self.parse_simple_statement(),
         }
+    }
+
+    fn parse_budget(&mut self) -> Result<Stmt, LuffyError> {
+        let keyword = self.advance();
+        let mut ram_bytes = None;
+        let mut vram_bytes = None;
+        loop {
+            let (key, key_span) = self.expect_ident("'ram' or 'vram' in budget")?;
+            self.expect_unit(TokenKind::Assign, "'=' after budget setting")?;
+            let value_token = self.peek().clone();
+            let bytes = match value_token.kind {
+                TokenKind::Size(bytes) => {
+                    self.advance();
+                    bytes
+                }
+                TokenKind::Int(number) => {
+                    if number <= 0 {
+                        return Err(LuffyError::syntax(
+                            "budget value must be positive",
+                            value_token.span,
+                        ));
+                    }
+                    self.advance();
+                    let mut bytes = number as u64;
+                    if let TokenKind::Ident(unit) = &self.peek().kind {
+                        let multiplier = match unit.to_ascii_uppercase().as_str() {
+                            "KB" => Some(1024u64),
+                            "MB" => Some(1024u64 * 1024),
+                            "GB" => Some(1024u64 * 1024 * 1024),
+                            _ => None,
+                        };
+                        let Some(multiplier) = multiplier else {
+                            return Err(LuffyError::syntax(
+                                format!("unknown budget unit '{unit}' (use KB, MB or GB)"),
+                                self.peek().span,
+                            ));
+                        };
+                        self.advance();
+                        bytes = bytes.checked_mul(multiplier).ok_or_else(|| {
+                            LuffyError::syntax("budget value is too large", value_token.span)
+                        })?;
+                    }
+                    bytes
+                }
+                _ => {
+                    return Err(LuffyError::syntax(
+                        "budget value must be a size like 8GB or 512MB",
+                        value_token.span,
+                    ));
+                }
+            };
+            if bytes == 0 {
+                return Err(LuffyError::syntax(
+                    "budget value must be positive",
+                    value_token.span,
+                ));
+            }
+            match key.as_str() {
+                "ram" => {
+                    if ram_bytes.is_some() {
+                        return Err(LuffyError::syntax(
+                            "duplicate ram setting in budget",
+                            key_span,
+                        ));
+                    }
+                    ram_bytes = Some(bytes);
+                }
+                "vram" => {
+                    if vram_bytes.is_some() {
+                        return Err(LuffyError::syntax(
+                            "duplicate vram setting in budget",
+                            key_span,
+                        ));
+                    }
+                    vram_bytes = Some(bytes);
+                }
+                other => {
+                    return Err(LuffyError::syntax(
+                        format!("unknown budget setting '{other}' (use ram or vram)"),
+                        key_span,
+                    ));
+                }
+            }
+            if self.eat_unit(&TokenKind::Comma).is_some() {
+                continue;
+            }
+            break;
+        }
+        self.expect_newline("budget statement")?;
+        Ok(Stmt {
+            kind: StmtKind::Budget {
+                ram_bytes,
+                vram_bytes,
+            },
+            span: keyword.span,
+        })
     }
 
     fn parse_block(&mut self) -> Result<Vec<Stmt>, LuffyError> {
@@ -864,6 +961,13 @@ impl Parser {
                     span,
                 })
             }
+            TokenKind::Auto => {
+                self.advance();
+                Ok(Expr {
+                    kind: ExprKind::Auto,
+                    span,
+                })
+            }
             TokenKind::Ident(name) => {
                 self.advance();
                 Ok(Expr {
@@ -1064,6 +1168,8 @@ fn symbol(kind: &TokenKind) -> Option<&'static str> {
         TokenKind::True => "True",
         TokenKind::False => "False",
         TokenKind::None => "None",
+        TokenKind::Budget => "budget",
+        TokenKind::Auto => "auto",
         TokenKind::Plus => "+",
         TokenKind::Minus => "-",
         TokenKind::Star => "*",
@@ -1100,6 +1206,7 @@ fn symbol(kind: &TokenKind) -> Option<&'static str> {
 fn describe(kind: &TokenKind) -> String {
     match kind {
         TokenKind::Int(value) => format!("'{value}'"),
+        TokenKind::Size(value) => format!("'{value} bytes'"),
         TokenKind::Float(value) => format!("'{value}'"),
         TokenKind::Str(_) => "a string literal".to_string(),
         TokenKind::FString(_) => "an f-string".to_string(),

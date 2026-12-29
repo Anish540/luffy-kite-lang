@@ -11,6 +11,7 @@ pub struct Token {
 #[derive(Debug, Clone, PartialEq)]
 pub enum TokenKind {
     Int(i64),
+    Size(u64),
     Float(f64),
     Str(String),
     FString(Vec<FStringPart>),
@@ -33,6 +34,8 @@ pub enum TokenKind {
     True,
     False,
     None,
+    Budget,
+    Auto,
 
     Plus,
     Minus,
@@ -493,6 +496,8 @@ impl Lexer {
             "True" => TokenKind::True,
             "False" => TokenKind::False,
             "None" => TokenKind::None,
+            "budget" => TokenKind::Budget,
+            "auto" => TokenKind::Auto,
             _ => TokenKind::Ident(text),
         };
         self.finish(kind, line, column);
@@ -552,6 +557,44 @@ impl Lexer {
         if let Some(c) = self.peek()
             && (c.is_alphabetic() || c == '_')
         {
+            if !is_float {
+                let mut suffix = String::new();
+                let mut offset = 0;
+                while let Some(next) = self.peek_n(offset) {
+                    if next.is_alphanumeric() || next == '_' {
+                        suffix.push(next);
+                        offset += 1;
+                    } else {
+                        break;
+                    }
+                }
+                let multiplier = match suffix.to_ascii_uppercase().as_str() {
+                    "KB" => Some(1024u64),
+                    "MB" => Some(1024u64 * 1024),
+                    "GB" => Some(1024u64 * 1024 * 1024),
+                    _ => None,
+                };
+                if let Some(multiplier) = multiplier {
+                    for _ in 0..offset {
+                        self.advance();
+                    }
+                    let base = text.parse::<u64>().map_err(|_| {
+                        LuffyError::lex(
+                            format!("invalid size literal '{text}{suffix}'"),
+                            Span::new(line, column, (self.column - column).max(1)),
+                        )
+                    })?;
+                    let bytes = base.checked_mul(multiplier).ok_or_else(|| {
+                        LuffyError::lex(
+                            "size literal is too large",
+                            Span::new(line, column, (self.column - column).max(1)),
+                        )
+                    })?;
+                    let span = Span::new(line, column, (self.column - column).max(1));
+                    self.emit(TokenKind::Size(bytes), span);
+                    return Ok(());
+                }
+            }
             return Err(LuffyError::lex(
                 format!("invalid number literal (unexpected '{c}' after digits)"),
                 Span::new(line, column, self.column + 1 - column),

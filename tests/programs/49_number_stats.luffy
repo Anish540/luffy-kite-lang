@@ -6,6 +6,6 @@ for price in prices:
 print(f"items: {len(prices)}")
 print(f"total: {total:.2f}")
 print(f"average: {total / len(prices):.2f}")
-budget = 25.0
-print("within budget:", total <= budget)
-print(f"change: {budget - total:.2f}")
+store_budget = 25.0
+print("within budget:", total <= store_budget)
+print(f"change: {store_budget - total:.2f}")

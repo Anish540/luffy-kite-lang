@@ -66,6 +66,8 @@ pub struct Interpreter {
     globals: Rc<RefCell<Env>>,
     output: String,
     depth: usize,
+    budget_ram: Option<u64>,
+    budget_vram: Option<u64>,
 }
 
 impl Default for Interpreter {
@@ -81,6 +83,8 @@ impl Interpreter {
             globals: Env::root(),
             output: String::new(),
             depth: 0,
+            budget_ram: None,
+            budget_vram: None,
         }
     }
 
@@ -160,6 +164,18 @@ impl Interpreter {
             StmtKind::Break => Ok(Flow::Break(stmt.span)),
             StmtKind::Continue => Ok(Flow::Continue(stmt.span)),
             StmtKind::Pass => Ok(Flow::Normal),
+            StmtKind::Budget {
+                ram_bytes,
+                vram_bytes,
+            } => {
+                if let Some(bytes) = ram_bytes {
+                    self.budget_ram = Some(*bytes);
+                }
+                if let Some(bytes) = vram_bytes {
+                    self.budget_vram = Some(*bytes);
+                }
+                Ok(Flow::Normal)
+            }
         }
     }
 
@@ -340,6 +356,7 @@ impl Interpreter {
             ExprKind::Str(text) => Ok(Value::Str(text.clone())),
             ExprKind::Bool(value) => Ok(Value::Bool(*value)),
             ExprKind::None => Ok(Value::None),
+            ExprKind::Auto => Ok(Value::Auto),
             ExprKind::FString(parts) => self.eval_fstring(parts, env),
             ExprKind::Ident(name) => lookup_name(env, name, expr.span),
             ExprKind::List(items) => self.eval_list(items, env),
@@ -913,6 +930,7 @@ impl Interpreter {
                         "checkpoint_dir",
                         "seed",
                         "log_every",
+                        "effective",
                     ],
                     name,
                     span,
@@ -949,9 +967,30 @@ impl Interpreter {
                     Some("checkpoints"),
                     span,
                 )?;
+                let auto_batch = matches!(slots[3], Some(Value::Auto));
+                let batch_size = if auto_batch {
+                    1
+                } else {
+                    llm_int_arg(&slots[3], "train() batch", 8, span)?
+                };
+                let effective_batch = match &slots[9] {
+                    None => None,
+                    Some(Value::Int(_)) => {
+                        Some(llm_int_arg(&slots[9], "train() effective", 8, span)?)
+                    }
+                    Some(other) => {
+                        return Err(LuffyError::runtime(
+                            format!(
+                                "train() effective must be a positive integer, got '{}'",
+                                other.type_name()
+                            ),
+                            span,
+                        ));
+                    }
+                };
                 let options = llm::TrainOptions {
                     steps: llm_int_arg(&slots[2], "train() steps", 1000, span)?,
-                    batch_size: llm_int_arg(&slots[3], "train() batch", 8, span)?,
+                    batch_size,
                     learning_rate: llm_float_arg(&slots[4], "train() lr", 3e-4, span)?,
                     checkpoint_every,
                     checkpoint_dir: if checkpoint_every == 0 {
@@ -961,6 +1000,10 @@ impl Interpreter {
                     },
                     seed: llm_int_arg(&slots[7], "train() seed", 1337, span)? as u64,
                     log_every: llm_int_arg(&slots[8], "train() log_every", 10, span)?,
+                    auto_batch,
+                    effective_batch,
+                    budget_ram: self.budget_ram,
+                    budget_vram: self.budget_vram,
                     ..llm::TrainOptions::default()
                 };
                 let mut model_ref = model.borrow_mut();

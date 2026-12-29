@@ -56,6 +56,10 @@ pub enum StmtKind {
     Break,
     Continue,
     Pass,
+    Budget {
+        ram_bytes: Option<u64>,
+        vram_bytes: Option<u64>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -117,6 +121,7 @@ pub enum ExprKind {
     FString(Vec<FStringPart>),
     Bool(bool),
     None,
+    Auto,
     Ident(String),
     List(Vec<Expr>),
     ListComp {

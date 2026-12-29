@@ -11,6 +11,7 @@ use crate::tensor::{FloatTensor, GradStore, IntTensor};
 pub enum Value {
     None,
     Bool(bool),
+    Auto,
     Int(i64),
     Float(f64),
     Str(String),
@@ -51,6 +52,7 @@ impl Value {
         match self {
             Value::None => "NoneType",
             Value::Bool(_) => "bool",
+            Value::Auto => "auto",
             Value::Int(_) => "int",
             Value::Float(_) => "float",
             Value::Str(_) => "str",
@@ -69,6 +71,7 @@ impl Value {
         match self {
             Value::None => false,
             Value::Bool(value) => *value,
+            Value::Auto => true,
             Value::Int(value) => *value != 0,
             Value::Float(value) => *value != 0.0,
             Value::Str(text) => !text.is_empty(),
@@ -93,6 +96,7 @@ impl Value {
             Value::None => "None".to_string(),
             Value::Bool(true) => "True".to_string(),
             Value::Bool(false) => "False".to_string(),
+            Value::Auto => "auto".to_string(),
             Value::Int(value) => value.to_string(),
             Value::Float(value) => format_float(*value),
             Value::Str(text) => repr_string(text),
@@ -135,6 +139,7 @@ impl Value {
     pub fn equals(&self, other: &Value) -> bool {
         match (self, other) {
             (Value::None, Value::None) => true,
+            (Value::Auto, Value::Auto) => true,
             (Value::Bool(a), Value::Bool(b)) => a == b,
             (Value::Int(a), Value::Int(b)) => a == b,
             (Value::Float(a), Value::Float(b)) => a == b,

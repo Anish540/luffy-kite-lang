@@ -352,7 +352,9 @@ impl Checker {
                 }
                 Ok(Some(ty))
             }
-            StmtKind::Break | StmtKind::Continue | StmtKind::Pass => Ok(None),
+            StmtKind::Break | StmtKind::Continue | StmtKind::Pass | StmtKind::Budget { .. } => {
+                Ok(None)
+            }
         }
     }
 
@@ -362,7 +364,7 @@ impl Checker {
             ExprKind::Float(_) => Ok(Type::Float),
             ExprKind::Str(_) | ExprKind::FString(_) => Ok(Type::Str),
             ExprKind::Bool(_) => Ok(Type::Bool),
-            ExprKind::None => Ok(Type::None),
+            ExprKind::None | ExprKind::Auto => Ok(Type::None),
             ExprKind::Ident(name) => Ok(self.lookup(name).unwrap_or(Type::Unknown)),
             ExprKind::List(items) => {
                 if items.is_empty() {

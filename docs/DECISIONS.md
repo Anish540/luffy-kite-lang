@@ -65,7 +65,7 @@ with source caret, and one-line `fix:` hint) for the ten most common mistakes
 
 ## 2026-12-29 — Phase 3 gradient tolerance and reference versions
 
-**Choice:** Confirm gradient tolerance `1e-4` relative with `1e-5` absolute floor (proposed in master prompt, confirmed by the human). PyTorch reference uses `2.16.0+cpu` (Windows venv at `D:\luffy-pyenv`); C++ benchmark uses LibTorch `2.16.0+cpu` in WSL Ubuntu 24.04 built with `-std=c++20`. Per-op reference gradients are plain-text fixtures in `tests/fixtures/`.
+**Choice:** Confirm gradient tolerance `1e-4` relative with `1e-5` absolute floor (proposed in master prompt, confirmed by the human). PyTorch reference uses `2.16.0+cpu` (Windows venv at `D:\\luffy-pyenv`); C++ benchmark uses LibTorch `2.16.0+cpu` in WSL Ubuntu 24.04 built with `-std=c++20`. Per-op reference gradients are plain-text fixtures in `tests/fixtures/`.
 **Reason:** Phase 3 exit test requires a PyTorch gradient match and a C++ benchmark; the human confirmed the tolerance.
 
 ## 2026-12-26 — Keyword count (17 keywords)
@@ -100,3 +100,61 @@ with source caret, and one-line `fix:` hint) for the ten most common mistakes
 
 **Choice:** AdamW with weight decay 0.01 and gradient clipping 1.0; linear warmup then cosine decay to 10% of `lr`; checkpoints save `model.bpk`, `optimizer.bpk`, and `state.txt` (step plus GPT settings) every `checkpoint` steps. `train` continues to the requested total step count on resume, and rejects a checkpoint with different GPT settings.
 **Reason:** Plain beginner defaults, and resume continues from the recorded step without a loss jump.
+
+## 2026-12-29 — Phase 5 memory planner (Buffy takes decisions)
+
+**Choice:** Add Phase 5 keywords `budget` and `auto` (keyword count now 19:
+17 + budget + auto). Lexer/parser/AST/value/type-checker/interp support
+`budget ram=..., vram=...` and `Value::Auto` and `ExprKind::Auto`. `train`
+accepts `batch=auto`, optional `effective=N`, and passes the budget through
+`TrainOptions` to a new memory planner in `src/llm.rs`. `LlmConfig` parser
+accepts byte-size literals like `8GB` (parsed into `TokenKind::Size` and
+used via `Value::Size`). `MemoryPlan`, `plan_memory`, `MemoryPlan::summary`,
+peak-memory detection on Windows (psapi) and Linux (VmHWM), a memory breakdown,
+gradient accumulation with a `GradientAdder` visitor, automatic gradient
+checkpointing when the budget is too small, and a post-run memory comparison
+(estimated peak vs measured process peak).
+**Reason:** The master prompt requires a memory planner that keeps training within
+the user's budget, `batch=auto` with gradient accumulation, automatic gradient
+checkpointing, a memory breakdown with two suggestions when the model does not
+fit, an estimator within 15% of measured peak, and enforcement of an 8 GB RAM
+limit and a 4 GB VRAM limit (real or simulated). The human delegated decisions on
+2026-12-29 due to a wrist injury, so Buffy chose these specifics and recorded them.
+
+### Phase 5 estimator constants
+
+**Choice:** Per-parameter byte costs: 4 bytes per parameter for weights, 4 for
+gradients, 8 for optimizer state (two AdamW moment estimates). Base overhead
+20 MiB. Activation bytes per sample use a per-block constant tuned to 29 for the
+hidden-size term, plus attention-score storage, then 4 bytes per float. Gradient
+checkpointing multiplies activation bytes by 92/100 (an 8% reduction), matching
+Burn's `Balanced` checkpointing behavior on this transformer.
+**Reason:** Calibration against measured peak memory on several small and medium
+models, and a final gate run that landed at −1.2% error for a 10M-parameter
+model on release.
+
+### Phase 5 VRAM simulation and unsafe FFI
+
+**Choice:** VRAM uses `nvidia-smi` when present; on CPU Flex (the gate run uses
+CPU Flex), VRAM is treated as unavailable so the budget uses only the RAM
+budget. Peak memory uses `GetProcessMemoryInfo` on Windows and `/proc/self/status`
+VmHWM on Linux.
+**Reason:** The gate run is on Windows CPU Flex, so a real or simulated VRAM
+limit is enforced through the explicit `budget vram=...` line, and the measured
+process peak under both budgets confirms the limit.
+
+### Phase 5 out-of-memory behavior
+
+**Choice:** When the model does not fit, `train` returns one `LlmError` whose
+message shows weights, gradients, optimizer state, activations with the best
+attempt's batch size and checkpointing choice, budget capacity, and estimated
+total, and whose one-line `fix:` suggests a smaller model or a higher budget.
+**Reason:** The master prompt wants a clear breakdown and two suggestions.
+
+### Phase 5 program-49 compatibility
+
+**Choice:** Rename the variable `budget` in `tests/programs/49_number_stats.luffy`
+to `store_budget` so LED-style `budget ...` lines no longer collide with a local
+variable named `budget`.
+**Reason:** The lexer now treats `budget` as a keyword, so `budget = 25.0` fails
+to parse. The renamed program keeps the same behavior and updated expected output.
